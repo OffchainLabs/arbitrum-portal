@@ -18,7 +18,6 @@ vi.mock('../../../app/api/crosschain-transfers/utils', () => ({
 }));
 
 vi.mock('../../../util/featureFlag', () => ({
-  isCctpEnabled: vi.fn(() => true),
   isLifiEnabled: vi.fn(() => true),
 }));
 
@@ -46,11 +45,8 @@ const baseToken: ERC20BridgeToken = {
 
 const baseParams: GetEligibleRoutesParams = {
   isOftV2Transfer: false,
-  isNativeUsdcTransfer: true,
-  isCctpEnabled: true,
   isBatchTransfer: false,
   amount: '1',
-  isDepositMode: true,
   sourceChainId: ChainId.Ethereum,
   destinationChainId: ChainId.ArbitrumOne,
   selectedToken: baseToken,
@@ -60,8 +56,18 @@ const baseParams: GetEligibleRoutesParams = {
 };
 
 describe('getEligibleRoutes', () => {
-  it('offers CCTP and existing alternatives when CCTP is enabled', () => {
-    expect(getEligibleRoutes(baseParams)).toEqual(['cctp', 'lifi', 'arbitrum']);
+  it('keeps canonical and LiFi routes for Ethereum USDC deposits', () => {
+    expect(getEligibleRoutes(baseParams)).toEqual(['lifi', 'arbitrum']);
+  });
+
+  it('keeps canonical and LiFi routes for USDC.e withdrawals', () => {
+    expect(
+      getEligibleRoutes({
+        ...baseParams,
+        sourceChainId: ChainId.ArbitrumOne,
+        destinationChainId: ChainId.Ethereum,
+      }),
+    ).toEqual(['lifi', 'arbitrum']);
   });
 
   it('offers only LiFi when either selected token is LiFi-only', () => {
@@ -80,27 +86,15 @@ describe('getEligibleRoutes', () => {
     expect(
       getEligibleRoutes({
         ...baseParams,
-        isNativeUsdcTransfer: false,
         isArbitrumCanonicalTransfer: false,
       }),
     ).toEqual(['lifi']);
   });
 
-  it('removes CCTP while preserving alternatives when CCTP is disabled', () => {
+  it('does not offer the canonical route for Arbitrum native USDC withdrawals', () => {
     expect(
       getEligibleRoutes({
         ...baseParams,
-        isCctpEnabled: false,
-      }),
-    ).toEqual(['lifi', 'arbitrum']);
-  });
-
-  it('preserves LiFi for a native USDC withdrawal when CCTP is disabled', () => {
-    expect(
-      getEligibleRoutes({
-        ...baseParams,
-        isCctpEnabled: false,
-        isDepositMode: false,
         sourceChainId: ChainId.ArbitrumOne,
         destinationChainId: ChainId.Ethereum,
         isArbitrumCanonicalTransfer: false,
@@ -108,12 +102,10 @@ describe('getEligibleRoutes', () => {
     ).toEqual(['lifi']);
   });
 
-  it('offers no route when CCTP is disabled and no alternative is eligible', () => {
+  it('offers no route when no alternative is eligible', () => {
     expect(
       getEligibleRoutes({
         ...baseParams,
-        isCctpEnabled: false,
-        isDepositMode: false,
         sourceChainId: ChainId.ArbitrumSepolia,
         destinationChainId: ChainId.Sepolia,
         isArbitrumCanonicalTransfer: false,
@@ -125,8 +117,6 @@ describe('getEligibleRoutes', () => {
     expect(
       getEligibleRoutes({
         ...baseParams,
-        isNativeUsdcTransfer: false,
-        isDepositMode: false,
         sourceChainId: ChainId.RobinhoodChain,
         destinationChainId: ChainId.Ethereum,
         selectedToken: {
@@ -142,7 +132,6 @@ describe('getEligibleRoutes', () => {
     expect(
       getEligibleRoutes({
         ...baseParams,
-        isNativeUsdcTransfer: false,
         destinationChainId: ChainId.RobinhoodChain,
         selectedToken: {
           ...baseToken,
@@ -158,8 +147,6 @@ describe('getEligibleRoutes', () => {
     expect(
       getEligibleRoutes({
         ...baseParams,
-        isNativeUsdcTransfer: false,
-        isDepositMode: false,
         sourceChainId: ChainId.RobinhoodChain,
         destinationChainId: ChainId.Ethereum,
         selectedToken: {
@@ -176,21 +163,13 @@ describe('getEligibleRoutes', () => {
 describe('hasEligibleAlternativeRoute', () => {
   it.each([
     {
-      route: 'CCTP',
-      isNativeUsdcTransfer: true,
-      sourceChainId: ChainId.Sepolia,
-      destinationChainId: ChainId.ArbitrumSepolia,
-    },
-    {
       route: 'OFT',
-      isNativeUsdcTransfer: false,
       isOftV2Transfer: true,
       sourceChainId: ChainId.Sepolia,
       destinationChainId: ChainId.ArbitrumSepolia,
     },
     {
       route: 'LiFi',
-      isNativeUsdcTransfer: false,
       sourceChainId: ChainId.Ethereum,
       destinationChainId: ChainId.ArbitrumOne,
     },
@@ -214,7 +193,6 @@ describe('hasEligibleAlternativeRoute', () => {
     expect(
       hasEligibleAlternativeRoute({
         ...baseParams,
-        isCctpEnabled: false,
         sourceChainId: ChainId.Sepolia,
         destinationChainId: ChainId.ArbitrumSepolia,
       }),
@@ -223,9 +201,9 @@ describe('hasEligibleAlternativeRoute', () => {
 });
 
 describe('getSelectedRouteForAvailableRoutes', () => {
-  it('replaces a stale CCTP selection with an available route', () => {
+  it('replaces a stale selection with an available route', () => {
     expect(
-      getSelectedRouteForAvailableRoutes('cctp', [
+      getSelectedRouteForAvailableRoutes('oftV2', [
         {
           type: 'arbitrum',
           amountReceived: '1',
@@ -234,8 +212,8 @@ describe('getSelectedRouteForAvailableRoutes', () => {
     ).toBe('arbitrum');
   });
 
-  it('clears a stale CCTP selection when no route remains', () => {
-    expect(getSelectedRouteForAvailableRoutes('cctp', [])).toBeUndefined();
+  it('clears a stale selection when no route remains', () => {
+    expect(getSelectedRouteForAvailableRoutes('oftV2', [])).toBeUndefined();
   });
 });
 

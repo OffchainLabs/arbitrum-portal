@@ -20,6 +20,7 @@ import {
   isValidErc20,
   l1TokenIsDisabled,
 } from '../util/TokenUtils';
+import { CANONICAL_TOKEN_OVERRIDES_BY_CHAIN_PAIR } from '../util/canonicalTokenOverrides';
 import { mergeBridgeTokens } from '../util/mergeBridgeTokens';
 import {
   ArbTokenBridge,
@@ -152,8 +153,13 @@ export const useArbTokenBridge = (params: TokenBridgeParams): ArbTokenBridge => 
       }
     }
 
+    const canonicalTokenOverrides =
+      CANONICAL_TOKEN_OVERRIDES_BY_CHAIN_PAIR[`${l1ChainID}:${l2ChainID}`] ?? {};
+
     // Callback is used here, so we can add listId to the set of listIds rather than creating a new set everytime
     setBridgeTokens((oldBridgeTokens) => {
+      const canonicalTokensToAdd: ContractStorage<ERC20BridgeToken> = {};
+
       for (const tokenAddress in bridgeTokensToAdd) {
         const tokenToAdd = bridgeTokensToAdd[tokenAddress];
         if (!tokenToAdd) {
@@ -167,9 +173,25 @@ export const useArbTokenBridge = (params: TokenBridgeParams): ArbTokenBridge => 
         });
       }
 
+      for (const [address, canonicalToken] of Object.entries(canonicalTokenOverrides)) {
+        if (!canonicalToken) {
+          continue;
+        }
+
+        const existingToken = bridgeTokensToAdd[address] ?? oldBridgeTokens?.[address];
+        canonicalTokensToAdd[address] = {
+          ...canonicalToken,
+          ...existingToken,
+          address: canonicalToken.address,
+          l2Address: canonicalToken.l2Address,
+          listIds: existingToken?.listIds ?? canonicalToken.listIds,
+        };
+      }
+
       return {
         ...oldBridgeTokens,
         ...bridgeTokensToAdd,
+        ...canonicalTokensToAdd,
       };
     });
   };

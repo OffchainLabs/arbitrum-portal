@@ -20,6 +20,7 @@ import {
   isTokenNativeUSDC,
   isTokenSepoliaUSDC,
 } from '../util/TokenUtils';
+import { L2_NATIVE_TOKENS_BY_CHAIN } from '../util/l2NativeTokens';
 import { logger } from '../util/logger';
 import { getDestinationChainIds, isNetwork } from '../util/networks';
 import { sanitizeNullSelectedToken } from '../util/queryParamUtils';
@@ -56,6 +57,10 @@ export const useSelectedToken = (): [
   } = useAppState();
   const { data: tokensFromLists } = useTokensFromLists();
   const tokensFromUser = useTokensFromUser();
+  // Arbitrum native USDC has no canonical route to the parent chain
+  const l2NativeTokens = isDepositMode
+    ? {}
+    : (L2_NATIVE_TOKENS_BY_CHAIN[networks.sourceChain.id] ?? {});
 
   const { data: usdcToken } = useSWRImmutable(
     [
@@ -136,6 +141,7 @@ export const useSelectedToken = (): [
 
   const storedToken =
     bridgeTokens?.[tokenFromSearchParams] ??
+    l2NativeTokens[tokenFromSearchParams.toLowerCase()] ??
     tokensFromUser[tokenFromSearchParams] ??
     tokensFromLists[tokenFromSearchParams];
   const selectedToken = selectUsdcToken({ usdcToken, storedToken });
@@ -192,24 +198,6 @@ export async function getUsdcToken({
       ...commonUSDC,
       address: CommonAddress.Sepolia.USDC,
       l2Address: CommonAddress.ArbitrumSepolia['USDC.e'],
-    };
-  }
-
-  // Arbitrum One USDC when Ethereum is the parent chain
-  if (isTokenArbitrumOneNativeUSDC(tokenAddress) && isParentChainEthereumMainnet) {
-    return {
-      ...commonUSDC,
-      address: CommonAddress.ArbitrumOne.USDC,
-      l2Address: CommonAddress.ArbitrumOne.USDC,
-    };
-  }
-
-  // Arbitrum Sepolia USDC when Ethereum is the parent chain
-  if (isTokenArbitrumSepoliaNativeUSDC(tokenAddress) && isParentChainSepolia) {
-    return {
-      ...commonUSDC,
-      address: CommonAddress.ArbitrumSepolia.USDC,
-      l2Address: CommonAddress.ArbitrumSepolia.USDC,
     };
   }
 

@@ -11,11 +11,9 @@ import { ChainId } from '../../types/ChainId';
 import { addressesEqual } from '../../util/AddressUtils';
 import { sanitizeTokenSymbol } from '../../util/TokenUtils';
 import { withdrawOnlyTokens } from '../../util/WithdrawOnlyUtils';
-import { isCctpEnabled } from '../../util/featureFlag';
 import { Dialog } from '../common/Dialog';
 import { ExternalLink } from '../common/ExternalLink';
 import { useTokensFromLists } from './TokenSearchUtils';
-import { useIsCctpTransfer } from './hooks/useIsCctpTransfer';
 import { useIsOftV2Transfer } from './hooks/useIsOftV2Transfer';
 import { hasEligibleAlternativeRoute } from './hooks/useRoutesUpdater';
 import { useSelectedTokenIsWithdrawOnly } from './hooks/useSelectedTokenIsWithdrawOnly';
@@ -33,7 +31,6 @@ export function TransferDisabledDialog() {
     useSelectedTokenIsWithdrawOnly();
   const [{ amount2 }] = useArbQueryParams();
   const destinationToken = useDestinationToken();
-  const isNativeUsdcTransfer = useIsCctpTransfer();
   const { isOft, isLoading: isOftLoading } = useIsOftV2Transfer();
   const isBatchTransferSupported = useIsBatchTransferSupported();
   const isBatchTransfer =
@@ -41,10 +38,7 @@ export function TransferDisabledDialog() {
   const { data: tokensFromLists, isLoading: isLoadingTokensFromLists } = useTokensFromLists();
   const hasAlternativeRoute = hasEligibleAlternativeRoute({
     isOftV2Transfer: isOft,
-    isNativeUsdcTransfer,
-    isCctpEnabled: isCctpEnabled(),
     isBatchTransfer,
-    isDepositMode,
     sourceChainId: networks.sourceChain.id,
     destinationChainId: networks.destinationChain.id,
     selectedToken,

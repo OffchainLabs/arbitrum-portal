@@ -1,24 +1,18 @@
-import { constants } from 'ethers';
 import { useMemo } from 'react';
 
 import { getTokenOverride } from '../../../app/api/crosschain-transfers/utils';
 import { useIsBatchTransferSupported } from '../../../hooks/TransferPanel/useIsBatchTransferSupported';
 import { useArbQueryParams } from '../../../hooks/useArbQueryParams';
-import {
-  useBalanceOnDestinationChain,
-  useResolvedBalanceOnDestinationChain,
-} from '../../../hooks/useBalanceOnDestinationChain';
+import { useBalanceOnDestinationChain } from '../../../hooks/useBalanceOnDestinationChain';
 import { useDestinationToken } from '../../../hooks/useDestinationToken';
 import { useETHPrice } from '../../../hooks/useETHPrice';
 import { NativeCurrency, useNativeCurrency } from '../../../hooks/useNativeCurrency';
 import { useNetworks } from '../../../hooks/useNetworks';
 import { useNetworksRelationship } from '../../../hooks/useNetworksRelationship';
 import { getRecipientToHighlight } from '../../../services/destinationAddress';
-import { CommonAddress } from '../../../util/CommonAddressUtils';
 import { formatAmount, formatUSD } from '../../../util/NumberUtils';
 import { getUsdValueForAmount } from '../../../util/TokenPriceUtils';
 import { sanitizeTokenSymbol } from '../../../util/TokenUtils';
-import { isNetwork } from '../../../util/networks';
 import { useWallets } from '../../../wallet/hooks/useWallets';
 import { DialogWrapper, useDialog2 } from '../../common/Dialog2';
 import { NetworkButton } from '../../common/NetworkSelectionContainer';
@@ -27,9 +21,7 @@ import { DestinationTokenButton } from '../DestinationTokenButton';
 import { useTokensFromLists, useTokensFromUser } from '../TokenSearchUtils';
 import { NetworkContainer } from '../TransferPanelMain';
 import { UsdgSuggestionBanner } from '../UsdgSuggestionBanner';
-import { useIsCctpTransfer } from '../hooks/useIsCctpTransfer';
 import { useReceivedAmount } from '../hooks/useReceivedAmount';
-import { isLifiRoute, useRouteStore } from '../hooks/useRouteStore';
 import { useAmount2InputVisibility } from './SourceNetworkBox';
 import { useNativeCurrencyBalances } from './useNativeCurrencyBalances';
 
@@ -103,16 +95,13 @@ function BalanceRow({
 
 function BalancesContainer() {
   const [networks] = useNetworks();
-  const { childChain, isDepositMode } = useNetworksRelationship(networks);
-  const { isArbitrumOne } = isNetwork(childChain.id);
-  const isCctpTransfer = useIsCctpTransfer();
+  const { childChain } = useNetworksRelationship(networks);
   const destinationToken = useDestinationToken();
   const [{ amount2 }] = useArbQueryParams();
   const destinationNativeCurrency = useNativeCurrency({ chainId: childChain.id });
   const { ethPrice } = useETHPrice();
   const { data: tokensFromLists } = useTokensFromLists();
 
-  const selectedRoute = useRouteStore((state) => state.selectedRoute);
   const { amount: receivedAmount, amountRaw: receivedAmountRaw, isLoading } = useReceivedAmount();
 
   const isBatchTransferSupported = useIsBatchTransferSupported();
@@ -120,23 +109,6 @@ function BalancesContainer() {
 
   const nativeCurrencyBalances = useNativeCurrencyBalances();
   const destinationBalance = useBalanceOnDestinationChain(destinationToken);
-
-  // For cctp transfer, if no route are selected, display USDC balance on destination chain
-  const showNativeUsdcBalance =
-    (isCctpTransfer && (selectedRoute === 'cctp' || isLifiRoute(selectedRoute))) ||
-    (isCctpTransfer && !selectedRoute);
-
-  const nativeUsdcDestinationAddress = isArbitrumOne
-    ? isDepositMode
-      ? CommonAddress.ArbitrumOne.USDC
-      : CommonAddress.Ethereum.USDC
-    : isDepositMode
-      ? CommonAddress.ArbitrumSepolia.USDC
-      : CommonAddress.Sepolia.USDC;
-  const nativeUsdcDestinationBalance =
-    useResolvedBalanceOnDestinationChain(
-      showNativeUsdcBalance ? nativeUsdcDestinationAddress : undefined,
-    ) ?? constants.Zero;
 
   const tokenOverride = useMemo(() => {
     const override = getTokenOverride({
@@ -194,38 +166,26 @@ function BalancesContainer() {
           </div>
         )}
         <div className="flex flex-col gap-1">
-          {showNativeUsdcBalance ? (
-            <BalanceRow
-              parentErc20Address={
-                isArbitrumOne ? CommonAddress.Ethereum.USDC : CommonAddress.Sepolia.USDC
-              }
-              balance={formatAmount(nativeUsdcDestinationBalance, {
-                decimals: destinationToken?.decimals,
-              })}
-              symbolOverride="USDC"
-            />
-          ) : (
-            <BalanceRow
-              parentErc20Address={destinationToken?.address}
-              balance={
-                destinationBalance
-                  ? formatAmount(destinationBalance, {
-                      decimals: destinationToken ? destinationToken.decimals : 18,
+          <BalanceRow
+            parentErc20Address={destinationToken?.address}
+            balance={
+              destinationBalance
+                ? formatAmount(destinationBalance, {
+                    decimals: destinationToken ? destinationToken.decimals : 18,
+                  })
+                : undefined
+            }
+            symbolOverride={
+              tokenOverride
+                ? tokenOverride.symbol
+                : destinationToken
+                  ? sanitizeTokenSymbol(destinationToken.symbol, {
+                      chainId: networks.destinationChain.id,
+                      erc20L1Address: destinationToken.address,
                     })
                   : undefined
-              }
-              symbolOverride={
-                tokenOverride
-                  ? tokenOverride.symbol
-                  : destinationToken
-                    ? sanitizeTokenSymbol(destinationToken.symbol, {
-                        chainId: networks.destinationChain.id,
-                        erc20L1Address: destinationToken.address,
-                      })
-                    : undefined
-              }
-            />
-          )}
+            }
+          />
         </div>
       </div>
 

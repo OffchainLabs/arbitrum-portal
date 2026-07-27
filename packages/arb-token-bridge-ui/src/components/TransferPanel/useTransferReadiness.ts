@@ -81,11 +81,6 @@ function sanitizeEstimatedGasFees(
 
   // For smart contract wallets, the relayer pays the gas fees
   if (options.isSmartContractWallet) {
-    // For CCTP, the relayer pays for everything
-    if (options.selectedRoute === 'cctp') {
-      return { estimatedL1GasFees: 0, estimatedL2GasFees: 0 };
-    }
-
     if (options.isDepositMode) {
       // The L2 fee is paid in callvalue and needs to come from the smart contract wallet for retryable cost estimation to succeed
       return {

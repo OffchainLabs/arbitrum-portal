@@ -42,6 +42,9 @@ export async function isArbitrumCanonicalTransfer({
   if (isSwap) {
     return false;
   }
+  if (selectedToken?.isL2Native) {
+    return false;
+  }
 
   return !(await isDisabledCanonicalTransfer({
     childChainId,
@@ -71,6 +74,7 @@ export const useIsArbitrumCanonicalTransfer = function () {
       isSelectedTokenWithdrawOnlyLoading,
       selectedToken?.address ?? null,
       selectedToken?.lifiOnlyChainId ?? null,
+      selectedToken?.isL2Native ?? false,
       isSwap,
       'useIsArbitrumCanonicalTransfer',
     ] as const,
@@ -81,6 +85,7 @@ export const useIsArbitrumCanonicalTransfer = function () {
       parentChainId,
       _isSelectedTokenWithdrawOnly,
       _isSelectedTokenWithdrawOnlyLoading,
+      ,
       ,
       ,
       _isSwap,

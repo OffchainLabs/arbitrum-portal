@@ -6,7 +6,6 @@ import { AutoSizer, List, ListRowProps } from 'react-virtualized';
 import useSWRImmutable from 'swr/immutable';
 import { twMerge } from 'tailwind-merge';
 
-import { useSetInputAmount } from '../../hooks/TransferPanel/useSetInputAmount';
 import { ERC20BridgeToken } from '../../hooks/arbTokenBridge.types';
 import { useMode } from '../../hooks/useMode';
 import { useNativeCurrencyForTransfer } from '../../hooks/useNativeCurrency';
@@ -46,7 +45,7 @@ import {
   isTokenArbitrumOneNativeUSDC,
   isTokenArbitrumOneUSDCe,
   isTokenArbitrumSepoliaNativeUSDC,
-  isTokenNativeUSDC,
+  isTokenArbitrumSepoliaUSDCe,
 } from '../../util/TokenUtils';
 import { logger } from '../../util/logger';
 import { getNetworkName, isNetwork } from '../../util/networks';
@@ -377,7 +376,11 @@ function TokensPanel({
           token = ARB_SEPOLIA_NATIVE_USDC_TOKEN;
         }
 
-        if (isTokenArbitrumOneUSDCe(address) && isDepositMode && isOrbitChain) {
+        if (
+          (isTokenArbitrumOneUSDCe(address) || isTokenArbitrumSepoliaUSDCe(address)) &&
+          isDepositMode &&
+          isOrbitChain
+        ) {
           // hide USDC.e if depositing to an Orbit chain
           return false;
         }
@@ -709,7 +712,6 @@ function TokensPanel({
 
 export function TokenSearch(props: UseDialogProps) {
   const { onClose } = props;
-  const { setAmount2 } = useSetInputAmount();
   const {
     app: {
       arbTokenBridge: { token, bridgeTokens },
@@ -753,11 +755,6 @@ export function TokenSearch(props: UseDialogProps) {
         return;
       }
 
-      if (isTokenNativeUSDC(_token.address)) {
-        // not supported
-        setAmount2('');
-      }
-
       try {
         if (typeof bridgeTokens === 'undefined') {
           return;
@@ -792,15 +789,7 @@ export function TokenSearch(props: UseDialogProps) {
         }
       }
     },
-    [
-      bridgeTokens,
-      networks.destinationChain.id,
-      parentChain.id,
-      onClose,
-      setAmount2,
-      setSelectedToken,
-      token,
-    ],
+    [bridgeTokens, networks.destinationChain.id, parentChain.id, onClose, setSelectedToken, token],
   );
 
   return (

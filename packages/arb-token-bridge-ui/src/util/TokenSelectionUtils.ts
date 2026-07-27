@@ -25,6 +25,7 @@ export const ARB_ONE_NATIVE_USDC_TOKEN: ERC20BridgeToken = {
   // the L2 address is used instead to avoid errors
   address: CommonAddress.ArbitrumOne.USDC,
   l2Address: CommonAddress.ArbitrumOne.USDC,
+  isL2Native: true,
 };
 
 export const ARB_SEPOLIA_NATIVE_USDC_TOKEN: ERC20BridgeToken = {
@@ -33,6 +34,7 @@ export const ARB_SEPOLIA_NATIVE_USDC_TOKEN: ERC20BridgeToken = {
   type: TokenType.ERC20,
   address: CommonAddress.ArbitrumSepolia.USDC,
   l2Address: CommonAddress.ArbitrumSepolia.USDC,
+  isL2Native: true,
 };
 
 /**
