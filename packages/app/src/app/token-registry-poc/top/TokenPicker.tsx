@@ -51,6 +51,13 @@ const NETWORK_REACH_TITLES: Record<NetworkReach, string | undefined> = {
 
 type PickerRow<T> = { kind: 'header'; label: string } | { kind: 'token'; token: T };
 
+// Where a pick came from, for analytics.
+export type PickContext = {
+  section: 'recent' | 'same-asset' | 'held' | 'top' | 'search';
+  // The network filter, or null under All networks.
+  networkFilter: number | null;
+};
+
 export function TokenPicker<T extends PickerToken>({
   title,
   chains,
@@ -64,8 +71,10 @@ export function TokenPicker<T extends PickerToken>({
   getProviders,
   sameAssetTokens = [],
   getNetworkReach,
+  getDisabledReason,
   getSearchKey,
   onSelect,
+  onSearch,
   onClose,
   description,
   selectionStatus,
@@ -92,8 +101,13 @@ export function TokenPicker<T extends PickerToken>({
   // In the destination picker: how the source reaches each network. Picking a token on a network
   // that it does not reach changes the source.
   getNetworkReach?: (chainId: number) => NetworkReach;
+  // Why the user cannot pick a token, for example a token that needs another source chain for a
+  // smart contract wallet. Undefined when the user can pick it.
+  getDisabledReason?: (token: T) => string | undefined;
   getSearchKey: (chainId: number | null, query: string) => SwrKey | null;
-  onSelect: (token: T) => void;
+  onSelect: (token: T, context: PickContext) => void;
+  // A search the picker runs, after the debounce.
+  onSearch?: (query: string, networkFilter: number | null) => void;
   onClose: () => void;
   description?: string;
   selectionStatus?: string;
@@ -103,6 +117,20 @@ export function TokenPicker<T extends PickerToken>({
   failedBalanceChainIds?: number[];
 }) {
   const [chainId, setChainId] = useState(initialChainId);
+  const select = (token: T, fromRecents = false) => {
+    if (getDisabledReason?.(token)) return;
+    const key = tokenKey(token);
+    const section: PickContext['section'] = fromRecents
+      ? 'recent'
+      : query.trim()
+        ? 'search'
+        : sameAssetTokens.some((candidate) => tokenKey(candidate) === key)
+          ? 'same-asset'
+          : balances.has(key)
+            ? 'held'
+            : 'top';
+    onSelect(token, { section, networkFilter: chainId });
+  };
   const [query, setQuery] = useState('');
   const [networkQuery, setNetworkQuery] = useState('');
   const [activeKey, setActiveKey] = useState<string>();
@@ -114,6 +142,11 @@ export function TokenPicker<T extends PickerToken>({
     input.current?.focus();
   }, []);
   const debouncedQuery = useDebounce(query.trim(), 250);
+  useEffect(() => {
+    if (debouncedQuery) onSearch?.(debouncedQuery, chainId);
+    // Only a new query is a new search.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedQuery]);
   const chainName = (id: number) =>
     chains.find((chain) => chain.chainId === id)?.name ?? String(id);
   const options = { revalidateOnFocus: false, keepPreviousData: false };
@@ -230,16 +263,19 @@ export function TokenPicker<T extends PickerToken>({
     const price = prices[tokenKey(token)];
     const active = highlighted && tokenKey(highlighted) === tokenKey(token);
     const selected = selectedToken && tokenKey(selectedToken) === tokenKey(token);
+    const disabledReason = getDisabledReason?.(token);
     return (
       <div key={key} style={style}>
         <div
           id={optionId(token)}
           role="option"
           aria-selected={Boolean(selected)}
+          aria-disabled={disabledReason ? true : undefined}
+          title={disabledReason}
           data-token-key={tokenKey(token)}
-          onClick={() => onSelect(token)}
+          onClick={() => select(token)}
           onMouseMove={() => setActiveKey(tokenKey(token))}
-          className={`trow${active ? ' is-active' : ''}${selected ? ' is-current' : ''}`}
+          className={`trow${active ? ' is-active' : ''}${selected ? ' is-current' : ''}${disabledReason ? ' is-disabled' : ''}`}
         >
           <TokenImage key={tokenKey(token)} token={token} />
           <div className="trow-main">
@@ -250,8 +286,11 @@ export function TokenPicker<T extends PickerToken>({
               )}
               {token.isCounterpart && <span className="chip chip-native">Same asset</span>}
               {token.isImported && <span className="chip chip-warn">Unverified</span>}
-              {getProviders && !getProviders(token) && (
-                <span className="chip chip-warn">Changes source</span>
+              {disabledReason ? (
+                <span className="chip chip-warn">Unavailable</span>
+              ) : (
+                getProviders &&
+                !getProviders(token) && <span className="chip chip-warn">Changes source</span>
               )}
               {selected && <Icon name="check" size={14} />}
             </div>
@@ -395,7 +434,7 @@ export function TokenPicker<T extends PickerToken>({
           target !== input.current && target.closest('button, a, input, textarea, select');
         if (event.key === 'Enter' && highlighted && !isOtherControl) {
           event.preventDefault();
-          onSelect(highlighted);
+          select(highlighted);
         }
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
         event.preventDefault();
@@ -508,7 +547,7 @@ export function TokenPicker<T extends PickerToken>({
                     key={tokenKey(token)}
                     className="recent"
                     title={`${token.symbol} on ${chainName(token.chainId)}${changesSource ? '. Picking it changes the source.' : ''}`}
-                    onClick={() => onSelect(current)}
+                    onClick={() => select(current, true)}
                   >
                     <TokenImage token={token} size={20} />
                     {token.symbol}

@@ -10,7 +10,6 @@ import { useAccount } from 'wagmi';
 
 import { DestinationOption, TopToken, tokenKey } from '@/app/src/token-registry/registryFiles';
 import { NATIVE_TOKEN_ADDRESS } from '@/app/src/token-registry/types';
-import { NOVA_MAX_ETH_DEPOSIT_AMOUNT, isNovaDestination } from '@/bridge/util/NovaUtils';
 import { getBridgeUiConfigForChain } from '@/bridge/util/bridgeUiConfig';
 import { getExplorerUrl } from '@/bridge/util/networks';
 import { appKit } from '@/bridge/util/wagmi/setup';
@@ -245,9 +244,11 @@ export function DemoBridge({
   onOpenDestination,
   onIntent,
   onReverse,
+  reverseDisabledReason,
   notice,
   balancesLoading,
   balanceFailed,
+  maxAmount,
 }: {
   source?: TopToken;
   destination?: DestinationOption;
@@ -260,9 +261,13 @@ export function DemoBridge({
   onOpenDestination: () => void;
   onIntent: () => void;
   onReverse: () => void;
+  // Why the sides cannot swap, for example for a smart contract wallet.
+  reverseDisabledReason?: string;
   notice: ReactNode;
   balancesLoading: boolean;
   balanceFailed: boolean;
+  // The pair's limit from the selection, in the source token's units.
+  maxAmount?: string;
 }) {
   const { address } = useAccount();
   const [view, setView] = useState<'form' | 'review' | 'progress' | 'txns'>('form');
@@ -337,6 +342,8 @@ export function DemoBridge({
     sourceBalance !== undefined &&
     amountRaw !== undefined &&
     BigNumber.from(amountRaw).gt(sourceBalance);
+  const cap = source && maxAmount ? utils.parseUnits(maxAmount, source.decimals) : undefined;
+  const aboveMax = cap !== undefined && amountRaw !== undefined && cap.lt(amountRaw);
   const active = transfers.find((tx) => tx.id === activeId);
   const selectionIdentity = `${source && tokenKey(source)}-${destination && tokenKey(destination)}`;
   const maxContext = useRef('');
@@ -376,9 +383,6 @@ export function DemoBridge({
     setError('');
     const context = maxContext.current;
     try {
-      const cap = isNovaDestination(destination.chainId)
-        ? utils.parseEther(String(NOVA_MAX_ETH_DEPOSIT_AMOUNT))
-        : undefined;
       const halfBalance = BigNumber.from(sourceBalance).div(2);
       const half = cap && halfBalance.gt(cap) ? cap : halfBalance;
       const probe =
@@ -443,6 +447,7 @@ export function DemoBridge({
       request &&
       selected &&
       !insufficient &&
+      !aboveMax &&
       !isQuoting &&
       !selected.estimateError &&
       sourceBalance !== undefined &&
@@ -457,17 +462,19 @@ export function DemoBridge({
         ? 'Enter a valid receiving address'
         : insufficient
           ? 'Insufficient balance'
-          : isQuoting
-            ? 'Finding routes…'
-            : selected?.estimateError
-              ? 'Retry network estimate'
-              : !selected
-                ? 'No routes found'
-                : balancesLoading
-                  ? 'Loading balance…'
-                  : balanceFailed
-                    ? 'Balance unavailable'
-                    : 'Review bridge';
+          : aboveMax
+            ? `The maximum is ${maxAmount} ${source?.symbol ?? ''}`
+            : isQuoting
+              ? 'Finding routes…'
+              : selected?.estimateError
+                ? 'Retry network estimate'
+                : !selected
+                  ? 'No routes found'
+                  : balancesLoading
+                    ? 'Loading balance…'
+                    : balanceFailed
+                      ? 'Balance unavailable'
+                      : 'Review bridge';
   const form = (
     <div className="card">
       <header className="card-head">
@@ -536,7 +543,7 @@ export function DemoBridge({
         </div>
       </header>
       <div className="legs">
-        <section className={`leg${insufficient ? ' is-error' : ''}`}>
+        <section className={`leg${insufficient || aboveMax ? ' is-error' : ''}`}>
           <div className="leg-top">
             <span className="leg-label">From</span>
             {sourceBalance !== undefined && BigNumber.from(sourceBalance).gt(0) && (
@@ -585,7 +592,8 @@ export function DemoBridge({
         <button
           className="flip"
           aria-label="Reverse source and destination"
-          disabled={!source || !destination}
+          title={reverseDisabledReason}
+          disabled={!source || !destination || Boolean(reverseDisabledReason)}
           onClick={() => {
             setAmount('');
             onReverse();

@@ -7,7 +7,7 @@ import { findOftTokens, getLayerZeroMetadata, isImportedOftDepositBlocked } from
 import { resolveImport } from './resolveImport';
 
 // The same key as before the move, so both PoC pages share the cached imports.
-const IMPORT_CACHE_VERSION = 4;
+const IMPORT_CACHE_VERSION = 5;
 
 // A canonical route that the token lists do not have yet: the import reads the chains, caches the
 // result for an hour and applies the OFT deposit block.

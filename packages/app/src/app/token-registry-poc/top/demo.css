@@ -1700,6 +1700,10 @@
 .bridge-demo .trow.is-current.is-active {
   background: rgba(50, 94, 230, 0.19);
 }
+.bridge-demo .trow.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .bridge-demo .trow-main {
   flex: 1;
   min-width: 0;

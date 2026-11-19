@@ -1,15 +1,21 @@
 import { unstable_cache } from 'next/cache';
 import { isAddress } from 'viem';
 
+import { isTokenNativeUSDC } from '@/bridge/util/TokenUtils';
+import { isNetwork } from '@/bridge/util/networks';
+import { DisabledFeatures } from '@/bridge/util/queryParamUtils';
+
 import { getLifiTokenRegistry } from '../../app/api/crosschain-transfers/lifi/tokens/registry';
 import {
   ChainIds,
+  batchDepositExcludedSourceTokens,
   blockedLifiSourceRoutes,
   blockedSourceRoutes,
   canonicalBlockExemptions,
   getDefaultDestinationOverride,
   isExcludedToken,
   layerZeroConfig,
+  nativeOnlyPairs,
 } from '../constants';
 import {
   DEFAULT_SELECTION,
@@ -18,9 +24,11 @@ import {
   DestinationSelection,
   HeldToken,
   HeldTokens,
+  REGISTRY_CACHE_TAG,
   RegistryChainFile,
   RegistryFileToken,
   RegistryIndexFile,
+  SERVER_BALANCE_CHAIN_IDS,
   Selection,
   TOKEN_REGISTRY_URL,
   TokenList,
@@ -41,7 +49,11 @@ import {
 } from '../types';
 import { readBalances } from './balanceReader';
 import { getCachedImport } from './cachedImport';
-import { getCanonicalBridge, isCanonicalTransferAllowed } from './canonicalBridge';
+import {
+  getCanonicalBridge,
+  isCanonicalDeposit,
+  isCanonicalTransferAllowed,
+} from './canonicalBridge';
 import { getTokenPrices } from './prices';
 import { readErc20Metadata } from './resolveImport';
 
@@ -55,7 +67,7 @@ const IMPORT_LOOKUP_CHAIN_IDS = [ChainIds.Ethereum, ChainIds.ArbitrumOne, ChainI
 // splits a chain file over 1.25 MiB into parts.
 async function fetchRegistryFile<T>(file: string): Promise<T> {
   const response = await fetch(`${TOKEN_REGISTRY_URL}/${file}`, {
-    next: { revalidate: 3_600 },
+    next: { revalidate: 3_600, tags: [REGISTRY_CACHE_TAG] },
   });
   if (!response.ok) {
     throw new Error(`Failed to fetch ${file}: ${response.status}`);
@@ -154,13 +166,17 @@ export function toHeldTokens({
   });
 }
 
-// One eth_call per chain reads the balance of every token in its file, top 1,000 or not.
+// One eth_call per chain reads the balance of every token in its file, top 1,000 or not. The
+// browser reads the chains outside SERVER_BALANCE_CHAIN_IDS itself.
 export async function getHeldTokens(account: Address): Promise<HeldTokens> {
   const [index, top] = await Promise.all([getIndexFile(), getTopFile()]);
+  const chainIds = index.chains
+    .map(({ chainId }) => chainId)
+    .filter((chainId) => SERVER_BALANCE_CHAIN_IDS.includes(chainId));
   // The held tokens come with their prices, so the page does not wait for the balances to ask.
-  const registry = getLifiTokenRegistry(index.chains.map(({ chainId }) => chainId));
+  const registry = getLifiTokenRegistry(chainIds);
   const results = await Promise.all(
-    index.chains.map(async ({ chainId }) => {
+    chainIds.map(async (chainId) => {
       try {
         const chainFile = await getChainFile(chainId);
         const balances = await readBalances({
@@ -350,14 +366,14 @@ function isCanonicalRouteAllowed({
 
   return (
     !isDeposit ||
-    !sourceToken.oftBlockedChainIds?.includes(pair.destinationChainId) ||
+    !sourceToken.canonicalBlockedChainIds?.includes(pair.destinationChainId) ||
     (canonicalBlockExemptions[pair.destinationChainId]?.includes(parentTokenAddress) ?? false)
   );
 }
 
 // The destinations of one chain before the default, which depends on the user's pick, by top-file
 // rank like the source list.
-type ChainOptions = {
+export type ChainOptions = {
   options: DestinationOption[];
   // The source reaches every token with isLifi on the chain through LiFi.
   lifi: boolean;
@@ -385,15 +401,21 @@ function buildChainOptions({
   const pair = { sourceChainId: sourceFile.chainId, destinationChainId: destinationFile.chainId };
   const key = pairKey(pair);
   const sourceToken = sourceFile.tokens.find((token) => token.address === sourceTokenAddress);
+  const isNativeOnly = key in nativeOnlyPairs;
   if (
     !sourceToken ||
     isExcludedToken(pair.sourceChainId, sourceToken.address) ||
-    blockedSourceRoutes[key]?.includes(sourceToken.address as Address)
+    blockedSourceRoutes[key]?.includes(sourceToken.address as Address) ||
+    (isNativeOnly && sourceToken.address !== NATIVE_TOKEN_ADDRESS)
   ) {
     return { options: [], lifi: false };
   }
 
-  const destinationTokens = new Map(destinationFile.tokens.map((token) => [token.address, token]));
+  const destinationTokens = new Map(
+    destinationFile.tokens
+      .filter((token) => !isNativeOnly || token.address === NATIVE_TOKEN_ADDRESS)
+      .map((token) => [token.address, token]),
+  );
   const options = new Map<string, DestinationOption>();
   const add = (address: string, provider: ProviderId) => {
     const option = options.get(address);
@@ -440,7 +462,9 @@ function buildChainOptions({
   }
 
   // LiFi swaps the source token into any token it routes on the destination chain.
+  // A native-only pair allows no other token, so the chain-wide LiFi flag does not apply.
   const lifi =
+    !isNativeOnly &&
     hasLifi &&
     sourceToken.isLifi === true &&
     !blockedLifiSourceRoutes[key]?.includes(sourceToken.address as Address);
@@ -473,8 +497,10 @@ type DestinationOptions = {
 
 // The default is the token the user picked, otherwise the first route in this order: the pair's
 // override, the canonical token, the LayerZero token, the same asset through LiFi, the native token,
-// then any other token by rank. It does not change the order of the list.
-function withDefault(
+// then any other token by rank. When the canonical child does not exist yet, the LiFi counterpart
+// comes before it: a first deposit would deploy a token that nobody trades. It does not change the
+// order of the list.
+export function withDefault(
   {
     options,
     lifi,
@@ -488,11 +514,14 @@ function withDefault(
   const find = (address: string | undefined) =>
     address === undefined ? undefined : options.find((option) => option.address === address);
   const lifiCounterpart = find(counterpartAddress);
+  const lifiSameAsset = lifiCounterpart?.providers.includes('lifi') ? lifiCounterpart : undefined;
+  const canonicalOption = find(canonicalAddress);
   const defaultToken =
-    [preferredAddress, overrideAddress, canonicalAddress, layerZeroAddress]
-      .map(find)
-      .find(Boolean) ??
-    (lifiCounterpart?.providers.includes('lifi') ? lifiCounterpart : undefined) ??
+    [preferredAddress, overrideAddress].map(find).find(Boolean) ??
+    (canonicalOption?.isUndeployed ? lifiSameAsset : undefined) ??
+    canonicalOption ??
+    find(layerZeroAddress) ??
+    lifiSameAsset ??
     find(NATIVE_TOKEN_ADDRESS) ??
     options[0];
   // Every token that a provider other than LiFi reaches is the same asset. The page checks the
@@ -507,7 +536,7 @@ function withDefault(
   return {
     options,
     defaultToken,
-    canonicalToken: find(canonicalAddress),
+    canonicalToken: canonicalOption,
     sameAssetTokens,
     lifi,
   };
@@ -556,10 +585,15 @@ async function getChainOptions({
   const result = build({ sourceFile, destinationFile });
   const pair = { sourceChainId, destinationChainId };
   const bridge = getCanonicalBridge(pair, { allowCustomGasToken: true });
+  // Any parent-chain ERC-20 can take the canonical deposit, even when nobody has bridged it yet,
+  // so a deposit without a canonical or LayerZero route always runs the import. A withdrawal only
+  // runs it when the files give the token no destination at all.
+  const isNativeOnly = pairKey(pair) in nativeOnlyPairs;
   if (
-    !allowsImport ||
-    result.options.some((option) => option.providers.some((provider) => provider !== 'lifi')) ||
     !bridge ||
+    isNativeOnly ||
+    !(allowsImport || isCanonicalDeposit(pair, bridge)) ||
+    result.options.some((option) => option.providers.some((provider) => provider !== 'lifi')) ||
     sourceTokenAddress === NATIVE_TOKEN_ADDRESS
   ) {
     return result;
@@ -581,13 +615,20 @@ async function getChainOptions({
 
   const importedResult = build(withImportedTokens({ sourceFile, destinationFile, imported }));
   const importedAddress = imported.destinationToken.address;
-  if (destinationFile.tokens.some((token) => token.address === importedAddress)) {
+  const isListed = destinationFile.tokens.some((token) => token.address === importedAddress);
+  if (isListed && !imported.isDestinationUndeployed) {
     return importedResult;
   }
   return {
     ...importedResult,
     options: importedResult.options.map((option) =>
-      option.address === importedAddress ? { ...option, isImported: true } : option,
+      option.address === importedAddress
+        ? {
+            ...option,
+            ...(isListed ? {} : { isImported: true as const }),
+            ...(imported.isDestinationUndeployed ? { isUndeployed: true as const } : {}),
+          }
+        : option,
     ),
   };
 }
@@ -628,6 +669,21 @@ async function getAllChainOptions({
 // With a destination token the user picked, each chain defaults to that token, or to its
 // counterpart on the chain, when the source can reach it. The chains with a canonical route come
 // first.
+// Links name a token by its address on its own chain. Old links name a canonical child token by its
+// parent-chain address instead: the source of a withdrawal, and the destination of a deposit. On a
+// child chain, the token whose parentAddress matches stands in for it.
+export function findLinkedToken(
+  chainFile: RegistryChainFile,
+  address: string,
+): RegistryFileToken | undefined {
+  return (
+    chainFile.tokens.find((token) => token.address === address) ??
+    (chainFile.parentChainId === undefined
+      ? undefined
+      : chainFile.tokens.find((token) => token.parentAddress === address))
+  );
+}
+
 export async function getDestinationChains({
   sourceChainId,
   sourceTokenAddress,
@@ -643,11 +699,12 @@ export async function getDestinationChains({
     ),
     preferredToken ? getChainFile(preferredToken.chainId) : undefined,
   ]);
-  const preferredCounterparts =
-    preferredToken &&
-    preferredFile?.tokens.find((token) => token.address === preferredToken.address)?.counterparts;
+  const preferredFileToken =
+    preferredToken && preferredFile && findLinkedToken(preferredFile, preferredToken.address);
   const getPreferredAddress = (chainId: number) =>
-    chainId === preferredToken?.chainId ? preferredToken.address : preferredCounterparts?.[chainId];
+    chainId === preferredToken?.chainId
+      ? (preferredFileToken?.address ?? preferredToken.address)
+      : preferredFileToken?.counterparts?.[chainId];
 
   return chains
     .flatMap((chain) => {
@@ -679,19 +736,31 @@ export async function getSelection({
   destinationChainId,
   destinationTokenAddress,
   picked = 'source',
+  lockSourceChain = false,
+  disabledFeatures = [],
 }: {
   sourceChainId: number;
   sourceTokenAddress: string;
   destinationChainId?: number;
   destinationTokenAddress?: string;
   picked?: 'source' | 'destination';
+  // A smart contract wallet only exists on the source chain, so a destination pick never changes
+  // the source. The picker does not offer such picks, and the API refuses them.
+  lockSourceChain?: boolean;
+  // The embedded bridge's disabledFeatures.
+  disabledFeatures?: string[];
 }): Promise<Selection> {
+  // Without network selection, neither chain changes.
+  const locksChains = disabledFeatures.includes(DisabledFeatures.NETWORK_SELECTION);
   if (picked === 'destination' && destinationChainId !== undefined && destinationTokenAddress) {
     return getSelectionForDestination({
       sourceChainId,
       sourceTokenAddress,
       destinationChainId,
       destinationTokenAddress,
+      lockSourceChain,
+      lockSourceChainId: locksChains,
+      disabledFeatures,
     });
   }
   const index = await getIndexFile();
@@ -704,9 +773,10 @@ export async function getSelection({
         destinationTokenAddress: undefined,
       };
 
-  const { sourceChainId: chainId, sourceTokenAddress: address } = request;
+  const { sourceChainId: chainId } = request;
   const chainFile = await getChainFile(chainId);
-  const fileToken = chainFile.tokens.find((token) => token.address === address);
+  const fileToken = findLinkedToken(chainFile, request.sourceTokenAddress);
+  const address = fileToken?.address ?? request.sourceTokenAddress;
   const sourceToken = fileToken
     ? toTopToken(chainId, fileToken)
     : isAddress(address)
@@ -716,7 +786,7 @@ export async function getSelection({
     return { sourceChainId: chainId, destinationChains: [] };
   }
 
-  const destinationChains = await getDestinationChains({
+  const reachedChains = await getDestinationChains({
     sourceChainId: chainId,
     sourceTokenAddress: address,
     preferredToken:
@@ -726,9 +796,23 @@ export async function getSelection({
         ? { chainId: request.destinationChainId, address: request.destinationTokenAddress }
         : undefined,
   });
+  const destinationChains = disabledFeatures.includes(
+    DisabledFeatures.TRANSFERS_TO_NON_ARBITRUM_CHAINS,
+  )
+    ? reachedChains.filter((chain) => !isNetwork(chain.chainId).isNonArbitrumNetwork)
+    : reachedChains;
+  const requestedChain = destinationChains.find(
+    (chain) => chain.chainId === request.destinationChainId,
+  );
   const destinationChain =
-    destinationChains.find((chain) => chain.chainId === request.destinationChainId) ??
-    destinationChains[0];
+    locksChains && request.destinationChainId !== undefined
+      ? requestedChain
+      : (requestedChain ?? destinationChains[0]);
+  const pair = destinationChain && {
+    sourceChainId: chainId,
+    destinationChainId: destinationChain.chainId,
+  };
+  const maxAmount = pair && nativeOnlyPairs[pairKey(pair)]?.maxAmount;
   return {
     sourceChainId: chainId,
     ...(sourceToken ? { sourceToken } : {}),
@@ -759,17 +843,71 @@ export async function getSelection({
           destinationToken: destinationChain.defaultToken,
         }
       : {}),
+    ...(destinationChain &&
+    isBatchDeposit({
+      sourceChainId: chainId,
+      sourceToken: fileToken,
+      destinationChainId: destinationChain.chainId,
+      destinationToken: destinationChain.defaultToken,
+      disabledFeatures,
+    })
+      ? { batchDeposit: true as const }
+      : {}),
+    ...(maxAmount ? { maxAmount } : {}),
   };
 }
 
-async function getSelectionForDestination(
-  request: Parameters<typeof resolveDestinationSelection>[0],
-): Promise<Selection> {
-  const result = await resolveDestinationSelection(request);
+// Like the current bridge: a canonical deposit of an ERC-20 token, except native USDC, an OFT that
+// LayerZero bridges to the chain, and the excluded tokens. The extra amount is the destination
+// chain's native token, also on a chain with a custom gas token.
+export function isBatchDeposit({
+  sourceChainId,
+  sourceToken,
+  destinationChainId,
+  destinationToken,
+  disabledFeatures,
+}: {
+  sourceChainId: number;
+  // Absent for an imported token, which the import already checked for the OFT block.
+  sourceToken: RegistryFileToken | undefined;
+  destinationChainId: number;
+  destinationToken: DestinationOption;
+  disabledFeatures: string[];
+}): boolean {
+  const pair = { sourceChainId, destinationChainId };
+  const bridge = getCanonicalBridge(pair, { allowCustomGasToken: true });
+  const sourceAddress = sourceToken?.address;
+  return (
+    !disabledFeatures.includes(DisabledFeatures.BATCH_TRANSFERS) &&
+    bridge !== null &&
+    isCanonicalDeposit(pair, bridge) &&
+    destinationToken.providers.includes('canonical') &&
+    sourceAddress !== undefined &&
+    sourceAddress !== NATIVE_TOKEN_ADDRESS &&
+    !isTokenNativeUSDC(sourceAddress) &&
+    !sourceToken?.canonicalBlockedChainIds?.includes(destinationChainId) &&
+    !batchDepositExcludedSourceTokens[pairKey(pair)]?.includes(sourceAddress as Address)
+  );
+}
+
+async function getSelectionForDestination({
+  disabledFeatures,
+  ...request
+}: Parameters<typeof resolveDestinationSelection>[0] & {
+  disabledFeatures: string[];
+}): Promise<Selection> {
+  const isChainDisabled =
+    disabledFeatures.includes(DisabledFeatures.TRANSFERS_TO_NON_ARBITRUM_CHAINS) &&
+    isNetwork(request.destinationChainId).isNonArbitrumNetwork;
+  const result: DestinationSelection = isChainDisabled
+    ? { kind: 'unavailable', reason: 'Transfers to this network are disabled here.' }
+    : await resolveDestinationSelection(request);
   if (result.kind === 'unavailable') {
     const current = await getSelection({
       sourceChainId: request.sourceChainId,
       sourceTokenAddress: request.sourceTokenAddress,
+      lockSourceChain: request.lockSourceChain,
+      disabledFeatures,
     });
     return { ...current, adjustment: { kind: 'unavailable', message: result.reason } };
   }
@@ -778,6 +916,8 @@ async function getSelectionForDestination(
     sourceTokenAddress: result.sourceToken.address,
     destinationChainId: request.destinationChainId,
     destinationTokenAddress: request.destinationTokenAddress,
+    lockSourceChain: request.lockSourceChain,
+    disabledFeatures,
   });
   if (!result.sourceChanged) {
     return selection;
@@ -832,16 +972,31 @@ export async function resolveDestinationSelection({
   sourceTokenAddress,
   destinationChainId,
   destinationTokenAddress,
+  lockSourceChain = false,
+  lockSourceChainId = false,
 }: {
   sourceChainId: number;
   sourceTokenAddress: string;
   destinationChainId: number;
   destinationTokenAddress: string;
+  // A smart contract wallet: only the current source token may reach the destination.
+  lockSourceChain?: boolean;
+  // Without network selection: the source token may change, but not the source chain.
+  lockSourceChainId?: boolean;
 }): Promise<DestinationSelection> {
   const index = await getIndexFile();
-  const pairs = index.pairs.filter((pair) => pair.destinationChainId === destinationChainId);
+  const pairs = index.pairs.filter(
+    (pair) =>
+      pair.destinationChainId === destinationChainId &&
+      (!(lockSourceChain || lockSourceChainId) || pair.sourceChainId === sourceChainId),
+  );
   if (!pairs.length)
-    return { kind: 'unavailable', reason: 'No supported incoming route for this network.' };
+    return {
+      kind: 'unavailable',
+      reason: lockSourceChain
+        ? 'A smart contract wallet cannot change the source, and the source does not reach this network.'
+        : 'No supported incoming route for this network.',
+    };
   const [destinationFile, top, sourceFiles] = await Promise.all([
     getChainFile(destinationChainId),
     getTopFile(),
@@ -866,6 +1021,13 @@ export async function resolveDestinationSelection({
       if (sourceToken)
         return { kind: 'resolved', sourceToken, destinationToken, sourceChanged: false };
     }
+  }
+  if (lockSourceChain) {
+    return {
+      kind: 'unavailable',
+      reason:
+        'A smart contract wallet cannot change the source, and the source does not reach this token.',
+    };
   }
   const candidates = sourceFiles.flatMap((sourceFile) =>
     buildSourcesForDestination({

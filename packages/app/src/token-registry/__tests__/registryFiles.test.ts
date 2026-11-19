@@ -10,9 +10,12 @@ import {
 import {
   buildDestinationOptions,
   buildSourcesForDestination,
+  findLinkedToken,
+  isBatchDeposit,
   mergeChainFileParts,
   searchChainFiles,
   toHeldTokens,
+  withDefault,
   withImportedTokens,
 } from '../server/registryFiles';
 import { NATIVE_TOKEN_ADDRESS, Token, toTokenId } from '../types';
@@ -90,7 +93,7 @@ describe('sources for a selected destination', () => {
     expect(
       sources(USDC_E_ARBITRUM, {
         ...ethereum,
-        tokens: ethereum.tokens.map((token) => ({ ...token, oftBlockedChainIds: [42161] })),
+        tokens: ethereum.tokens.map((token) => ({ ...token, canonicalBlockedChainIds: [42161] })),
       }),
     ).toEqual([]);
   });
@@ -355,7 +358,7 @@ describe('buildDestinationOptions policy', () => {
     const blocked = (address: string) => ({
       ...ethereum,
       tokens: ethereum.tokens.map((token) =>
-        token.address === address ? { ...token, oftBlockedChainIds: [42161] } : token,
+        token.address === address ? { ...token, canonicalBlockedChainIds: [42161] } : token,
       ),
     });
     const withdrawalTarget = {
@@ -393,7 +396,7 @@ describe('buildDestinationOptions policy', () => {
     const blockedPyusd = {
       ...ethereumWithPyusd,
       tokens: ethereumWithPyusd.tokens.map((token) =>
-        token.address === PYUSD_ETHEREUM ? { ...token, oftBlockedChainIds: [42161] } : token,
+        token.address === PYUSD_ETHEREUM ? { ...token, canonicalBlockedChainIds: [42161] } : token,
       ),
     };
     expect(canonicalOf(blockedPyusd, PYUSD_ETHEREUM)).toBe(PYUSD_CANONICAL_ARBITRUM);
@@ -466,30 +469,32 @@ describe('buildDestinationOptions policy', () => {
 
   it('defaults to the canonical token, then the same asset through LiFi, then the native token', () => {
     const DAI_ETHEREUM = '0x6b175474e89094c44da98b954eedeac495271d0f';
-    const DAI_NOVA_CANONICAL = '0x00000000000000000000000000000000000000d1';
-    const DAI_NOVA_LIFI = '0x00000000000000000000000000000000000000d2';
+    const DAI_ARBITRUM_CANONICAL = '0x00000000000000000000000000000000000000d1';
+    const DAI_ARBITRUM_LIFI = '0x00000000000000000000000000000000000000d2';
     const OTHER_ETHEREUM = '0x00000000000000000000000000000000000000d3';
     const source = chainFile(1, undefined, [
       token(NATIVE_TOKEN_ADDRESS, 'ETH'),
-      { ...token(DAI_ETHEREUM, 'DAI'), counterparts: { '42170': DAI_NOVA_LIFI } },
-      { ...token(OTHER_ETHEREUM, 'OTHER'), counterparts: { '42170': DAI_NOVA_LIFI } },
+      { ...token(DAI_ETHEREUM, 'DAI'), counterparts: { '42161': DAI_ARBITRUM_LIFI } },
+      { ...token(OTHER_ETHEREUM, 'OTHER'), counterparts: { '42161': DAI_ARBITRUM_LIFI } },
     ]);
-    const nova = chainFile(42170, 1, [
+    const arbitrum = chainFile(42161, 1, [
       token(NATIVE_TOKEN_ADDRESS, 'ETH'),
-      token(DAI_NOVA_CANONICAL, 'DAI', DAI_ETHEREUM),
-      token(DAI_NOVA_LIFI, 'DAI'),
+      token(DAI_ARBITRUM_CANONICAL, 'DAI', DAI_ETHEREUM),
+      token(DAI_ARBITRUM_LIFI, 'DAI'),
     ]);
     const defaultFor = (sourceTokenAddress: string, toTokens: string[]) =>
       build({
         sourceFile: source,
-        destinationFile: nova,
+        destinationFile: arbitrum,
         lifi: { fromTokens: [DAI_ETHEREUM, OTHER_ETHEREUM], toTokens },
         sourceTokenAddress,
       }).defaultToken?.address;
-    expect(defaultFor(DAI_ETHEREUM, [DAI_NOVA_LIFI, NATIVE_TOKEN_ADDRESS])).toBe(
-      DAI_NOVA_CANONICAL,
+    expect(defaultFor(DAI_ETHEREUM, [DAI_ARBITRUM_LIFI, NATIVE_TOKEN_ADDRESS])).toBe(
+      DAI_ARBITRUM_CANONICAL,
     );
-    expect(defaultFor(OTHER_ETHEREUM, [DAI_NOVA_LIFI, NATIVE_TOKEN_ADDRESS])).toBe(DAI_NOVA_LIFI);
+    expect(defaultFor(OTHER_ETHEREUM, [DAI_ARBITRUM_LIFI, NATIVE_TOKEN_ADDRESS])).toBe(
+      DAI_ARBITRUM_LIFI,
+    );
     expect(defaultFor(OTHER_ETHEREUM, [NATIVE_TOKEN_ADDRESS])).toBe(NATIVE_TOKEN_ADDRESS);
   });
 
@@ -511,6 +516,154 @@ describe('buildDestinationOptions policy', () => {
         sourceTokenAddress: NATIVE_TOKEN_ADDRESS,
       }).options.map((option) => option.address),
     ).toEqual([APE_ARBITRUM]);
+  });
+});
+
+describe('native-only pairs', () => {
+  const DAI_ETHEREUM = '0x6b175474e89094c44da98b954eedeac495271d0f';
+  const DAI_NOVA = '0x00000000000000000000000000000000000000d1';
+  const source: RegistryChainFile = {
+    generatedAt: '',
+    chainId: 1,
+    tokens: [
+      { address: NATIVE_TOKEN_ADDRESS, symbol: 'ETH', name: 'Ether', decimals: 18, isLifi: true },
+      { address: DAI_ETHEREUM, symbol: 'DAI', name: 'Dai', decimals: 18, isLifi: true },
+    ],
+  };
+  const nova: RegistryChainFile = {
+    generatedAt: '',
+    chainId: 42170,
+    parentChainId: 1,
+    tokens: [
+      { address: NATIVE_TOKEN_ADDRESS, symbol: 'ETH', name: 'Ether', decimals: 18, isLifi: true },
+      {
+        address: DAI_NOVA,
+        symbol: 'DAI',
+        name: 'Dai',
+        decimals: 18,
+        parentAddress: DAI_ETHEREUM,
+        isLifi: true,
+      },
+    ],
+  };
+  const build = (sourceTokenAddress: string) =>
+    buildDestinationOptions({
+      sourceFile: source,
+      destinationFile: nova,
+      hasLifi: true,
+      top,
+      sourceTokenAddress,
+    });
+
+  it('only lets ETH from Ethereum reach ETH on Nova', () => {
+    const eth = build(NATIVE_TOKEN_ADDRESS);
+    expect(eth.options.map((option) => option.address)).toEqual([NATIVE_TOKEN_ADDRESS]);
+    expect(eth.lifi).toBe(false);
+    expect(build(DAI_ETHEREUM).options).toEqual([]);
+  });
+
+  it('still withdraws every token from Nova', () => {
+    const dai = buildDestinationOptions({
+      sourceFile: nova,
+      destinationFile: source,
+      hasLifi: true,
+      top,
+      sourceTokenAddress: DAI_NOVA,
+    });
+    expect(dai.options.find((option) => option.address === DAI_ETHEREUM)?.providers).toContain(
+      'canonical',
+    );
+    expect(dai.lifi).toBe(true);
+  });
+});
+
+describe('withDefault', () => {
+  const option = (address: string, extra: object = {}) => ({
+    chainId: 42161,
+    address,
+    symbol: 'T',
+    name: 'T',
+    decimals: 18,
+    providers: ['canonical' as const],
+    ...extra,
+  });
+  const CANONICAL = '0x00000000000000000000000000000000000000c1';
+  const COUNTERPART = '0x00000000000000000000000000000000000000c2';
+
+  it('prefers the LiFi counterpart to a canonical child that does not exist yet', () => {
+    const counterpart = option(COUNTERPART, { providers: ['lifi'], isCounterpart: true });
+    const chain = (canonical: ReturnType<typeof option>) => ({
+      options: [canonical, counterpart],
+      lifi: true,
+      canonicalAddress: CANONICAL,
+      counterpartAddress: COUNTERPART,
+    });
+    expect(
+      withDefault(chain(option(CANONICAL, { isUndeployed: true }))).defaultToken?.address,
+    ).toBe(COUNTERPART);
+    expect(withDefault(chain(option(CANONICAL))).defaultToken?.address).toBe(CANONICAL);
+  });
+});
+
+describe('isBatchDeposit', () => {
+  const ARB_ETHEREUM = '0xb50721bcf8d664c30412cfbc6cf7a15145234ad1';
+  const ARB_ARBITRUM = '0x912ce59144191c1204e64559fe8253a0e49e6548';
+  const canonical = (address: string) => ({
+    chainId: 42161,
+    address,
+    symbol: 'T',
+    name: 'T',
+    decimals: 18,
+    providers: ['canonical' as const],
+  });
+  const fileToken = (address: string, extra: object = {}) => ({
+    address,
+    symbol: 'T',
+    name: 'T',
+    decimals: 18,
+    ...extra,
+  });
+  const check = (overrides: Partial<Parameters<typeof isBatchDeposit>[0]>) =>
+    isBatchDeposit({
+      sourceChainId: 1,
+      sourceToken: fileToken(ARB_ETHEREUM),
+      destinationChainId: 42161,
+      destinationToken: canonical(ARB_ARBITRUM),
+      disabledFeatures: [],
+      ...overrides,
+    });
+
+  it('allows a canonical ERC-20 deposit', () => {
+    expect(check({})).toBe(true);
+  });
+
+  it('allows a deposit to a chain with a custom gas token', () => {
+    expect(
+      check({
+        sourceChainId: 42161,
+        sourceToken: fileToken(ARB_ARBITRUM),
+        destinationChainId: 660279,
+        destinationToken: {
+          ...canonical('0x00000000000000000000000000000000000000a1'),
+          chainId: 660279,
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it('refuses native tokens, native USDC, OFTs, withdrawals, LiFi routes and the disabled feature', () => {
+    expect(check({ sourceToken: fileToken(NATIVE_TOKEN_ADDRESS) })).toBe(false);
+    expect(check({ sourceToken: fileToken(USDC_ETHEREUM) })).toBe(false);
+    expect(
+      check({ sourceToken: fileToken(ARB_ETHEREUM, { canonicalBlockedChainIds: [42161] }) }),
+    ).toBe(false);
+    expect(
+      check({ sourceChainId: 42161, destinationChainId: 1, sourceToken: fileToken(ARB_ARBITRUM) }),
+    ).toBe(false);
+    expect(check({ destinationToken: { ...canonical(ARB_ARBITRUM), providers: ['lifi'] } })).toBe(
+      false,
+    );
+    expect(check({ disabledFeatures: ['batch-transfers'] })).toBe(false);
   });
 });
 
@@ -672,5 +825,38 @@ describe('getNetworkReach', () => {
 
   it('does not reach a network missing from the selection', () => {
     expect(getNetworkReach(chains, 660279)).toBe('none');
+  });
+});
+
+describe('old links', () => {
+  const USDC_ETHEREUM = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
+  const USDCE_ARBITRUM_ONE = '0xff970a61a04b1ca14834a43f5de4533ebddb5cc8';
+  const arbitrumOne: RegistryChainFile = {
+    generatedAt: '',
+    chainId: 42161,
+    parentChainId: 1,
+    tokens: [
+      {
+        address: USDCE_ARBITRUM_ONE,
+        symbol: 'USDC.e',
+        name: 'Bridged USDC',
+        decimals: 6,
+        parentAddress: USDC_ETHEREUM,
+      },
+    ],
+  };
+
+  it('reads a token by its own address first', () => {
+    expect(findLinkedToken(arbitrumOne, USDCE_ARBITRUM_ONE)?.address).toBe(USDCE_ARBITRUM_ONE);
+  });
+
+  it('reads a canonical child token by its parent-chain address', () => {
+    expect(findLinkedToken(arbitrumOne, USDC_ETHEREUM)?.address).toBe(USDCE_ARBITRUM_ONE);
+  });
+
+  it('does not match parent addresses on a chain without a parent', () => {
+    expect(
+      findLinkedToken({ ...arbitrumOne, parentChainId: undefined }, USDC_ETHEREUM),
+    ).toBeUndefined();
   });
 });

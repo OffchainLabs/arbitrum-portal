@@ -131,7 +131,7 @@ The job reads the Arbitrum token lists, the LiFi token API, `orbitChainsData.jso
   3. the `bridgeInfo` links
   4. LiFi's `coinKey`
 - `isLifi` marks a token that LiFi routes on at least one of the chain's LiFi pairs.
-- `oftBlockedChainIds` lists, on a canonical parent token, the child chains that its canonical deposit may not reach, because LayerZero bridges the token there. The job applies master's OFT deposit rule to each child chain, from LayerZero's metadata and `oftVersion()` calls. The rule depends on the child chain: a deposit is allowed when LayerZero knows the canonical child token, and blocked when LayerZero has its own OFT deployment there. OFT deployments rarely change, so an hourly check is enough, and the API makes no LayerZero request and no RPC call for it.
+- `canonicalBlockedChainIds` lists, on a canonical parent token, the child chains that its canonical deposit may not reach, because LayerZero bridges the token there. The job applies master's OFT deposit rule to each child chain, from LayerZero's metadata and `oftVersion()` calls. The rule depends on the child chain: a deposit is allowed when LayerZero knows the canonical child token, and blocked when LayerZero has its own OFT deployment there. OFT deployments rarely change, so an hourly check is enough, and the API makes no LayerZero request and no RPC call for it.
 
 In `index.json`, `hasLifi` marks a pair where the bridge offers LiFi and LiFi supports both chains.
 
@@ -150,7 +150,7 @@ The CDN caches each API response for one hour by query string, so the API comput
 
 For a source token and a destination chain, the API collects every destination token and the providers that reach it:
 
-- **Canonical.** The canonical bridge connects a chain to its parent. A deposit sends a parent token to the child token whose `parentAddress` points to it. A withdrawal sends a child token to its `parentAddress`. Ether moves as Ether when both chains pay gas in Ether. The API drops a deposit to a chain in the parent token's `oftBlockedChainIds`, except for the tokens in `canonicalBlockExemptions`.
+- **Canonical.** The canonical bridge connects a chain to its parent. A deposit sends a parent token to the child token whose `parentAddress` points to it. A withdrawal sends a child token to its `parentAddress`. Ether moves as Ether when both chains pay gas in Ether. The API drops a deposit to a chain in the parent token's `canonicalBlockedChainIds`, except for the tokens in `canonicalBlockExemptions`.
 - **LayerZero.** `layerZeroConfig` names the destination token.
 - **LiFi.** On a pair with `hasLifi`, every source token with `isLifi` reaches every destination token with `isLifi`.
 
@@ -302,7 +302,7 @@ The token-lists repo tests the generator:
 
 - the rank order in `top.json`, and the limit of 1,000 tokens per chain
 - each counterpart rule
-- the `isLifi`, `oftBlockedChainIds`, and `parentAddress` fields, and `hasLifi` on the pairs
+- the `isLifi`, `canonicalBlockedChainIds`, and `parentAddress` fields, and `hasLifi` on the pairs
 
 API tests cover these cases:
 

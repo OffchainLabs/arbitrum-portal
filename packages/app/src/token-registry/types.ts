@@ -53,6 +53,8 @@ export type SelectedTokenAvailability = {
   sourceToken: Token;
   destinationToken: Token;
   availableRoutes: RouteOption[];
+  // A canonical deposit to a child token that does not exist yet: the first deposit deploys it.
+  isDestinationUndeployed?: true;
 };
 
 export type ChainPair = {

@@ -22,7 +22,7 @@ export type RegistryFileToken = {
   parentAddress?: string;
   // On a canonical parent token, the child chains its canonical deposit may not reach, because
   // LayerZero bridges the token there.
-  oftBlockedChainIds?: number[];
+  canonicalBlockedChainIds?: number[];
   // The same token on the other registry chains, keyed by chain id.
   counterparts?: Record<string, string>;
   // LiFi routes the token on at least one LiFi pair of the chain.
@@ -76,6 +76,8 @@ export type TopFile = {
 export type DestinationOption = TopToken & {
   providers: ProviderId[];
   isCounterpart?: true;
+  // The canonical child token does not exist yet. The first deposit deploys it.
+  isUndeployed?: true;
 };
 
 export type DestinationSelection =
@@ -150,6 +152,22 @@ export function isSameAsset(
 }
 
 // Ether on Ethereum to Arbitrum One, like the bridge.
+// The server reads balances only on the chains with an Alchemy RPC. These include every chain with
+// more tokens than top.json keeps. The browser reads the other chains with the top.json addresses,
+// because their public RPCs limit requests per IP, and every server request shares Vercel's IPs.
+export const SERVER_BALANCE_CHAIN_IDS: readonly number[] = [
+  ChainId.Ethereum,
+  ChainId.ArbitrumOne,
+  ChainId.ArbitrumNova,
+  ChainId.Base,
+  ChainId.Sepolia,
+  ChainId.ArbitrumSepolia,
+  ChainId.BaseSepolia,
+];
+
+// The CDN tag of every response built from the registry files. POST revalidate purges it.
+export const REGISTRY_CACHE_TAG = 'token-registry';
+
 // top.json keeps up to this many tokens per chain. A chain with fewer has all its tokens there.
 export const TOP_TOKENS_PER_CHAIN = 1_000;
 
@@ -173,6 +191,10 @@ export type Selection = {
   destinationChainId?: number;
   // The default token of that chain: the requested token when the source reaches it.
   destinationToken?: DestinationOption;
+  // A canonical deposit of an ERC-20 token that can carry the destination chain's native token too.
+  batchDeposit?: true;
+  // The pair's limit, in the source token's units.
+  maxAmount?: string;
   // source: a destination pick changed the source. unavailable: no source reaches the picked
   // destination, so the transfer stays as it was.
   adjustment?: {

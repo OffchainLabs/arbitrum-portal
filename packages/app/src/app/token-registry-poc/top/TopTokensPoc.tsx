@@ -27,17 +27,21 @@ import {
   tokenKey,
 } from '@/app/src/token-registry/registryFiles';
 import { NATIVE_TOKEN_ADDRESS } from '@/app/src/token-registry/types';
+import { getAccountType } from '@/bridge/util/AccountUtils';
+import { trackEvent } from '@/bridge/util/AnalyticsUtils';
 import { getBridgeUiConfigForChain } from '@/bridge/util/bridgeUiConfig';
 import {
   DestinationTokenQueryParam,
   TokenQueryParam,
   decodeChainQueryParam,
   encodeChainQueryParam,
+  isValidDisabledFeature,
 } from '@/bridge/util/queryParamUtils';
 import { wagmiConfig } from '@/bridge/util/wagmi/setup';
 
 import { DemoBridge } from './DemoBridge';
-import { SwrKey, TokenPicker, fetchJson } from './TokenPicker';
+import { PickContext, SwrKey, TokenPicker, fetchJson } from './TokenPicker';
+import { fetchBrowserBalances, mergeHoldings } from './browserBalances';
 import { transitionPicker } from './pickerTransition';
 
 const TOP_FILE_KEY: SwrKey = [`${TOKEN_REGISTRY_URL}/top.json`, 'token-registry-top'];
@@ -80,7 +84,11 @@ function parseSelectionQuery(params: URLSearchParams): SelectionQuery {
   };
 }
 
-function selectionKey(query: SelectionQuery): SwrKey {
+// The page's settings that every selection request carries: the embedded bridge's disabled
+// features, and lockSourceChain for a smart contract wallet, which only exists on its chain.
+type SelectionSettings = { disabledFeatures: string[]; lockSourceChain: boolean };
+
+function selectionKey(query: SelectionQuery, settings: SelectionSettings): SwrKey {
   const params = new URLSearchParams({
     sourceChainId: String(query.sourceChainId),
     sourceToken: query.sourceToken,
@@ -89,7 +97,14 @@ function selectionKey(query: SelectionQuery): SwrKey {
     params.set('destinationChainId', String(query.destinationChainId));
   if (query.destinationToken) params.set('destinationToken', query.destinationToken);
   if (query.picked) params.set('picked', query.picked);
+  if (settings.disabledFeatures.length)
+    params.set('disabledFeatures', settings.disabledFeatures.join(','));
+  if (settings.lockSourceChain) params.set('lockSourceChain', 'true');
   return [`${API}/selection?${params}`, 'selection'];
+}
+
+async function fetchAccountType([address, chainId]: readonly [string, number, string]) {
+  return (await getAccountType({ address, chainId })) ?? null;
 }
 
 // With a network filter, top.json holds every token of a chain with fewer than 1,000, so the
@@ -216,17 +231,29 @@ function TopTokensPocContent() {
     window.addEventListener('popstate', cancelSelection);
     return () => window.removeEventListener('popstate', cancelSelection);
   }, []);
+  const { data: accountType } = useSWR(
+    address ? ([address, query.sourceChainId, 'account-type'] as const) : null,
+    fetchAccountType,
+  );
+  const isSmartContractWallet = accountType === 'smart-contract-wallet';
+  const settings: SelectionSettings = {
+    disabledFeatures: params
+      .getAll('disabledFeatures')
+      .map((feature) => feature.toLowerCase())
+      .filter(isValidDisabledFeature),
+    lockSourceChain: isSmartContractWallet,
+  };
   const {
     data: selection,
     error: selectionError,
     mutate: retrySelection,
-  } = useSWR(selectionKey(query), fetchJson<Selection>, { keepPreviousData: true });
+  } = useSWR(selectionKey(query, settings), fetchJson<Selection>, { keepPreviousData: true });
   const {
     data: top,
     error: topError,
     mutate: retryTop,
   } = useSWR(needsTop ? TOP_FILE_KEY : null, fetchJson<TopFile>);
-  const { data: holdings, mutate: refreshBalances } = useSWR(
+  const { data: serverHoldings, mutate: refreshServerBalances } = useSWR(
     // The read starts when the user hovers or focuses a token button, or opens a picker. A user
     // who never reaches for a picker never triggers it.
     address && needsBalances
@@ -241,6 +268,16 @@ function TopTokensPocContent() {
       },
     },
   );
+  // The server reads the Alchemy chains. The browser reads the others with the top.json addresses.
+  const { data: browserHoldings, mutate: refreshBrowserBalances } = useSWR(
+    address && needsBalances
+      ? ([TOP_FILE_KEY[0], address, `${API}/prices`, 'browser-balances'] as const)
+      : null,
+    fetchBrowserBalances,
+    { revalidateOnFocus: false, revalidateOnReconnect: false },
+  );
+  const holdings = mergeHoldings(serverHoldings, browserHoldings);
+  const refreshBalances = () => Promise.all([refreshServerBalances(), refreshBrowserBalances()]);
   const balances = new Map(
     (holdings?.tokens ?? []).map((token) => [tokenKey(token), token.balance]),
   );
@@ -286,6 +323,56 @@ function TopTokensPocContent() {
   const name = (chainId: number) =>
     chains.find((chain) => chain.chainId === chainId)?.name ??
     getBridgeUiConfigForChain(chainId).network.name;
+  // The properties every picker event carries, like the current bridge's.
+  const eventBase = (side: 'source' | 'destination') => ({
+    side,
+    sourceChainId: source?.chainId ?? query.sourceChainId,
+    destinationChainId:
+      destination?.chainId ?? query.destinationChainId ?? DEFAULT_SELECTION.destinationChainId,
+    isConnected: Boolean(address),
+  });
+  const trackPick = ({
+    side,
+    token,
+    context,
+    changedSource,
+  }: {
+    side: 'source' | 'destination';
+    token: TopToken;
+    context: PickContext;
+    changedSource?: boolean;
+  }) => {
+    trackEvent('Token Selected', {
+      ...eventBase(side),
+      tokenAddress: token.address,
+      tokenChainId: token.chainId,
+      hasBalance: balances.has(tokenKey(token)),
+      section: context.section,
+      networkFilter: context.networkFilter ?? undefined,
+      changedSource,
+    });
+    if (token.isImported) {
+      trackEvent('Token Imported', {
+        ...eventBase(side),
+        tokenChainId: token.chainId,
+        tokenAddress: token.address,
+      });
+    }
+  };
+  const isOnSourceChain = (token: TopToken) =>
+    !isSmartContractWallet || token.chainId === query.sourceChainId;
+  // A smart contract wallet only exists on its chain, so the source never changes for it. A token
+  // that the source does not reach is unavailable, instead of a pick that changes the source.
+  const smartWalletReason = source
+    ? `A smart contract wallet cannot change the source, and ${source.symbol} on ${name(source.chainId)} does not reach this token.`
+    : undefined;
+  const getSmartWalletReason = (token: TopToken) =>
+    isSmartContractWallet &&
+    !pendingSource &&
+    selection &&
+    !getDestinationProviders(selection.destinationChains, token)
+      ? smartWalletReason
+      : undefined;
 
   useEffect(() => {
     if (
@@ -342,13 +429,15 @@ function TopTokensPocContent() {
   }
 
   function openSource() {
+    trackEvent('Token Picker Opened', eventBase('source'));
     resolutionAttempt.current += 1;
     setNeedsTop(true);
     readBalances();
     transitionPicker(() => setOpenPicker('source'));
   }
 
-  function pickSource(token: TopToken) {
+  function pickSource(token: TopToken, context: PickContext) {
+    trackPick({ side: 'source', token, context });
     resolutionAttempt.current += 1;
     setSourceNotice(undefined);
     setSourceRecents((recents) => addRecentToken(recents, token));
@@ -395,13 +484,16 @@ function TopTokensPocContent() {
     setResolvingDestination(true);
     const requestedSource = swap ? destination : source;
     const result = await fetchJson<Selection>(
-      selectionKey({
-        sourceChainId: requestedSource.chainId,
-        sourceToken: requestedSource.address,
-        destinationChainId: token.chainId,
-        destinationToken: token.address,
-        picked: 'destination',
-      }),
+      selectionKey(
+        {
+          sourceChainId: requestedSource.chainId,
+          sourceToken: requestedSource.address,
+          destinationChainId: token.chainId,
+          destinationToken: token.address,
+          picked: 'destination',
+        },
+        settings,
+      ),
     );
     if (result.adjustment?.kind === 'unavailable') {
       return { result: { kind: 'unavailable', reason: result.adjustment.message } };
@@ -422,7 +514,7 @@ function TopTokensPocContent() {
     };
   }
 
-  async function pickDestination(token: TopToken) {
+  async function pickDestination(token: TopToken, context: PickContext) {
     if (!source) return;
     const attempt = ++resolutionAttempt.current;
     setDestinationError('');
@@ -433,12 +525,15 @@ function TopTokensPocContent() {
         setDestinationError(`${token.symbol} on ${name(token.chainId)}: ${result.reason}`);
         return;
       }
-      const nextKey = selectionKey({
-        sourceChainId: result.sourceToken.chainId,
-        sourceToken: result.sourceToken.address,
-        destinationChainId: result.destinationToken.chainId,
-        destinationToken: result.destinationToken.address,
-      });
+      const nextKey = selectionKey(
+        {
+          sourceChainId: result.sourceToken.chainId,
+          sourceToken: result.sourceToken.address,
+          destinationChainId: result.destinationToken.chainId,
+          destinationToken: result.destinationToken.address,
+        },
+        settings,
+      );
       const nextSelection = resolvedSelection ?? (await fetchJson<Selection>(nextKey));
       if (attempt !== resolutionAttempt.current) return;
       // The selection can fall back to another destination if the registry changed since the
@@ -456,6 +551,12 @@ function TopTokensPocContent() {
       }
       await mutate(nextKey, nextSelection, { revalidate: false });
       if (attempt !== resolutionAttempt.current) return;
+      trackPick({
+        side: 'destination',
+        token: result.destinationToken,
+        context,
+        changedSource: result.sourceChanged,
+      });
       transitionPicker(() => {
         if (attempt !== resolutionAttempt.current) return;
         setDestinationRecents((recents) => addRecentToken(recents, result.destinationToken));
@@ -498,11 +599,13 @@ function TopTokensPocContent() {
       balances={signingBalances}
       prices={prices}
       balancesLoading={Boolean(address) && sourceBalanceLoading}
+      maxAmount={pendingSource ? undefined : selection?.maxAmount}
       balanceFailed={Boolean(sourceBalanceError)}
       pickerOpen={Boolean(openPicker)}
       onClosePicker={closePicker}
       onOpenSource={openSource}
       onOpenDestination={() => {
+        trackEvent('Token Picker Opened', eventBase('destination'));
         setNeedsTop(true);
         readBalances();
         setDestinationError('');
@@ -512,6 +615,9 @@ function TopTokensPocContent() {
         void preload(TOP_FILE_KEY, fetchJson<TopFile>);
         setNeedsBalances(true);
       }}
+      reverseDisabledReason={
+        isSmartContractWallet ? 'A smart contract wallet cannot change the source.' : undefined
+      }
       onReverse={() => {
         if (source && destination) writeSelection(destination, source);
       }}
@@ -581,16 +687,32 @@ function TopTokensPocContent() {
               key="source"
               title="Bridge from"
               failedBalanceChainIds={holdings?.failedChainIds}
-              chains={chains}
-              initialChainId={filters.source}
-              onFilterChange={(chainId) =>
-                setFilters((current) => ({ ...current, source: chainId }))
+              // A smart contract wallet only exists on its chain, so it can only pick tokens there.
+              chains={
+                isSmartContractWallet
+                  ? chains.filter((chain) => chain.chainId === query.sourceChainId)
+                  : chains
+              }
+              initialChainId={isSmartContractWallet ? query.sourceChainId : filters.source}
+              onFilterChange={(chainId) => {
+                trackEvent('Token Network Filter Selected', {
+                  ...eventBase('source'),
+                  networkFilter: chainId ?? undefined,
+                });
+                setFilters((current) => ({ ...current, source: chainId }));
+              }}
+              onSearch={(searchQuery, networkFilter) =>
+                trackEvent('Token Search Performed', {
+                  ...eventBase('source'),
+                  query: searchQuery,
+                  networkFilter: networkFilter ?? undefined,
+                })
               }
               prices={prices}
               selectedToken={source}
               balances={balances}
-              localTokens={top?.tokens ?? []}
-              extraTokens={holdings?.tokens ?? []}
+              localTokens={(top?.tokens ?? []).filter(isOnSourceChain)}
+              extraTokens={(holdings?.tokens ?? []).filter(isOnSourceChain)}
               recents={sourceRecents}
               top={top}
               getSearchKey={(chainId, query) => searchKey(top, chainId, query)}
@@ -605,8 +727,19 @@ function TopTokensPocContent() {
               failedBalanceChainIds={holdings?.failedChainIds}
               chains={chains}
               initialChainId={filters.destination}
-              onFilterChange={(chainId) =>
-                setFilters((current) => ({ ...current, destination: chainId }))
+              onFilterChange={(chainId) => {
+                trackEvent('Token Network Filter Selected', {
+                  ...eventBase('destination'),
+                  networkFilter: chainId ?? undefined,
+                });
+                setFilters((current) => ({ ...current, destination: chainId }));
+              }}
+              onSearch={(searchQuery, networkFilter) =>
+                trackEvent('Token Search Performed', {
+                  ...eventBase('destination'),
+                  query: searchQuery,
+                  networkFilter: networkFilter ?? undefined,
+                })
               }
               prices={prices}
               selectedToken={destination}
@@ -633,13 +766,14 @@ function TopTokensPocContent() {
                   ? undefined
                   : (chainId) => getNetworkReach(selection.destinationChains, chainId)
               }
+              getDisabledReason={getSmartWalletReason}
               getSearchKey={(chainId, query) => searchKey(top, chainId, query)}
               description={top ? undefined : 'Loading more tokens…'}
               selectionStatus={
                 resolvingDestination ? 'Checking routes for this destination…' : undefined
               }
               selectionError={destinationError}
-              onSelect={(token) => void pickDestination(token)}
+              onSelect={(token, context) => void pickDestination(token, context)}
               onClose={closePicker}
             />
           )}

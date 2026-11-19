@@ -1,4 +1,5 @@
 import { CommonAddress } from '@/bridge/util/CommonAddressUtils';
+import { NOVA_MAX_ETH_DEPOSIT_AMOUNT } from '@/bridge/util/NovaUtils';
 import { isStablecoin } from '@/bridge/util/RobinhoodStablecoinUtils';
 
 import { Address, ChainPair, NATIVE_TOKEN_ADDRESS, Token, pairKey, toTokenId } from './types';
@@ -16,6 +17,7 @@ function addr(value: string): Address {
 export const ChainIds = {
   Ethereum: 1,
   ArbitrumOne: 42161,
+  ArbitrumNova: 42170,
   Robinhood: 4663,
   Base: 8453,
 } as const;
@@ -103,6 +105,14 @@ export const blockedLifiSourceRoutes: Record<string, Address[]> = {
   [pairKey({ sourceChainId: ChainIds.Robinhood, destinationChainId: ChainIds.Ethereum })]: [
     USDC_ROBINHOOD,
   ],
+};
+
+// The pairs that move only the native token, up to maxAmount, in the native token's units.
+export const nativeOnlyPairs: Record<string, { maxAmount: string }> = {
+  // Nova is in a minimized state. A deposit only adds the gas a withdrawal needs.
+  [pairKey({ sourceChainId: ChainIds.Ethereum, destinationChainId: ChainIds.ArbitrumNova })]: {
+    maxAmount: String(NOVA_MAX_ETH_DEPOSIT_AMOUNT),
+  },
 };
 
 // Every canonical deposit can batch. This only lists the exceptions.

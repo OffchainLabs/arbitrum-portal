@@ -1,307 +1,419 @@
-# RFC: Unified token and network picker
+# RFC: One token and network picker for the bridge
 
-Status: Draft for PM and engineering review. Created: 2026-11-18. Updated: 2026-11-19.
+| **Authors**            | @name, @name                                             |
+| ---------------------- | -------------------------------------------------------- |
+| **Created**            | 2026-11-18                                               |
+| **Modified**           | 2026-11-26                                               |
+| **Status**             | **`draft`** → `draft-review` → `in-progress` → `shipped` |
+| **Reference revision** |                                                          |
 
-This RFC combines the registry PoC's data and routing model with the interaction design of the bridge prototype. It is the common proposal for what the picker does and how it gets its data.
+### Design Doc Review
 
-Only decisions marked **Agreed** below reflect explicit agreement in this discussion. **Proposed** means a choice made while drafting this RFC, with its reason recorded. **Open** means PM or engineering still needs to decide. A proposed default does not close an open question.
+| Reviewer | Status        | Last Review |
+| -------- | ------------- | ----------- |
+| @name    | `in-progress` | YYYY-MM-DD  |
+| …        |               |             |
 
-## 1. References and scope
+# 1. Background
 
-The technical baseline is [Token registry files for the bridge pickers](rfc-token-registry.md), the [PoC UI](../../app/src/app/token-registry-poc/top/TopTokensPoc.tsx), the [file contracts](../../app/src/token-registry/registryFiles.ts), and the [registry API implementation](../../app/src/token-registry/server/registryFiles.ts).
+## Picking a token takes four dropdowns
 
-The technical review includes the local changes in the `token-poc-top` workspace on November 18, 2026, above commit `f37f836b`. Those changes are not all published. This draft does not claim that every proposed feature already exists in the PoC.
+Today the user picks the source network, the destination network, the source token, and the destination token in four dropdowns. The token dropdowns list only the tokens of the two selected chains. To bridge a token from a third chain, the user changes the network first, then searches for the token.
 
-The UX reference is [milobooke/arbitrum-bridge-prototype at 7e3ee49](https://github.com/milobooke/arbitrum-bridge-prototype/tree/7e3ee49ef2e6a9ccceb106f95c0ab8e7e68695ac), specifically its [application bundle](https://github.com/milobooke/arbitrum-bridge-prototype/blob/7e3ee49ef2e6a9ccceb106f95c0ab8e7e68695ac/app.js) and [responsive styles](https://github.com/milobooke/arbitrum-bridge-prototype/blob/7e3ee49ef2e6a9ccceb106f95c0ab8e7e68695ac/styles.css). Its wallets, balances, quotes, imports, and transactions are simulated. The comparison includes source inspection and browser checks of the reference and wired PoC.
+The source also limits the destinations. With Xai as the source, the only destination is Arbitrum One. To get native XAI on Xai, a user on Ethereum must know to pick XAI on Arbitrum One as the source first.
 
-The agreed scope is the full demo interface and interactions, backed by real data. This includes the bridge form, picker, route cards, settings, recipient entry, review, progress, and session transaction history. The PoC uses the existing bridge SDK for approvals, transfers, and claims. Q7 is resolved; data coverage and production validation gaps are listed separately below.
+## Loading every list in the browser does not scale
 
-The technical RFC remains the detailed reference for registry generation and migration. This document records the proposed UX changes and API additions. If approved, these choices must be reconciled into the technical RFC before implementation. The older `rfc-token-management-poc.md` describes an earlier design and is not the baseline for this proposal.
+The page downloads the token lists of the two selected chains on every load, 218 KB compressed. To list every chain this way, the page would download the whole registry, 12,011 tokens on 23 chains and 787 KB compressed.
 
-## 2. Shared direction
+Most visitors never open a picker. A 60-day PostHog snapshot reports these numbers:
 
-- Use one token-and-network picker on each side. Selecting USDC on Base chooses both values.
-- Use our registry, real balances, and backend destination eligibility. The UX must not infer route support from token symbols.
-- Use the prototype's search, recent selections, responsive layout, and contextual explanations as design references.
-- In both lists, show held tokens first, then curated tokens, native tokens, and everything else.
-- Keep lists public and cacheable. Fetch wallet data separately.
-- Preserve the existing bridge URL parameters and runtime transfer behavior.
+| Behavior                            |  Users | Share of bridge visitors |
+| ----------------------------------- | -----: | -----------------------: |
+| Opened the source token picker      | 24,229 |                    19.9% |
+| Searched in the source token picker |  7,068 |                     5.8% |
+| Opened the destination token picker |  8,898 |                     7.3% |
+| Searched in the destination picker  |  2,803 |                     2.3% |
 
-## 3. Proposed user experience
+## The model has one address pair per token
 
-### Search tokens and networks together
+Each `ERC20BridgeToken` stores the parent-chain address in `address` and the child-chain address in `l2Address`. That model cannot describe a token with two destinations, such as Ethereum PYUSD. It also cannot describe two tokens that withdraw to one, such as Arbitrum One USDC and USDC.e. The bridge handles each of these cases with hardcoded code today.
 
-| Input or action                          | Expected result                                                                                                                                    |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Search `base` in All networks            | Show tokens on Base and a Base network suggestion. Keep token-name matches distinguishable from the network suggestion.                            |
-| Select the Base suggestion               | Apply the Base filter. Consume the network word so it does not continue filtering token names. Browsing a suggestion does not change the transfer. |
-| Search `usdc base` or `base usdc`        | Find USDC matches on Base, independent of word order. Selecting the Base suggestion leaves `usdc` as the token query.                              |
-| Search `usdc`                            | Find matching tokens across the allowed networks. Show the network on every result.                                                                |
-| Search while Ethereum is selected        | Show Ethereum matches first and a separate On other networks section with relevant results. Provide Search all networks.                           |
-| Search `base` while Ethereum is selected | Keep the visible Ethereum filter until the user selects Base. Show the Base suggestion and Base results in On other networks.                      |
-| Paste a full address                     | Match the address exactly on the allowed networks. Never substitute a token because its symbol matches.                                            |
-| Search for a token outside `top.json`    | Search the full registry through the API. Label incomplete results while that request is pending.                                                  |
+## Other Resources
+
+- [PostHog bridge token behavior dashboard](https://us.posthog.com/project/27078/dashboard/1957153)
+- [PoC](https://arbitrum-portal-git-token-poc-top-offchain-labs.vercel.app/token-registry-poc/top), with its code in [arbitrum-portal#613](https://github.com/OffchainLabs/arbitrum-portal/pull/613).
+- token-lists job: [token-lists#214](https://github.com/OffchainLabs/arbitrum-token-lists/pull/214) publishes the files every hour.
+- Published files: `index.json`, `chains/<id>.json`, and `top.json` in `https://tokenlist.arbitrum.io/TestFolder/TokenRegistry/v2`.
+
+# 2. Goals & Non-Goals
+
+## Goals
+
+- Replace the four network and token dropdowns with one token and network picker per side, on every registry chain and custom chain.
+- Show a network rail with `All networks` and every bridge network. The user can search the rail, and each network shows the wallet's value on it.
+- Find a token by name, symbol, or contract address, and suggest a network filter when the query names one. An unknown address offers an import.
+- Order tokens the same way on both sides. First comes the native token of the network filter, or of the side's selected network under `All networks`. Then come the wallet's tokens by dollar value, then the top 1,000 tokens per chain by LiFi's 24-hour volume. The destination picker puts one more group above all of these: the tokens on that network that the source reaches as the same asset. Each token shows once, in the first group that includes it. For example, held ETH on Ethereum shows only at the top.
+- After a source pick, fill in the destination with the same asset as the source. Keep a destination that the user picked.
+- Offer every network as a destination. If the source cannot reach the picked token, switch the source to one that can.
+- Swap the two sides when the user picks the token selected on the other side.
+- Show the wallet balance and dollar value on each token row. On hover, show the token's address with copy and explorer links.
+- Show a `Recent` row with the last four picks on each side, kept across visits.
+- Hide the tokens that LiFi flags, unless another source lists them. Warn on imported tokens.
+- Move with the arrow keys, select with Enter, and close with Escape.
+- Name each token in links by its address on its own chain. Keep existing links working, with the current bridge's rules for legacy addresses and aliases: `sourceChain`, `destinationChain`, `token`, `destinationToken`, `amount`, and `amount2`. Old links name a canonical child token by its parent-chain address: `token` on a withdrawal, and `destinationToken` on a deposit. The API resolves both to the child token.
+
+Below is the destination picker with ETH on Ethereum as the source. ETH on Arbitrum One comes first, as the same asset. A `Changes source` label marks the tokens that ETH on Ethereum does not reach, a warning icon marks such networks, and a swap icon marks ApeChain.
+
+![The destination picker with the network rail, the same-asset group, and the top tokens](rfc-unified-token-picker/destination-picker.png)
+
+The design succeeds when:
+
+- A chain that the bridge runtime supports needs only a registry entry to appear in the picker.
+- PYUSD, USDC, and USDT0 need no token-specific branch outside `packages/app/src/token-registry/constants.ts`.
+- A test covers each goal.
+
+## Non-Goals
+
+- Live quotes, route ranking, approvals, transfers, claims, and warnings. The picker passes the selected tokens and their providers to `useRoutesUpdater`, and the rest of the bridge stays the same.
+- Same-chain swaps. The registry stores routes per pair of chains, so a later change can add same-chain pairs without changing the picker.
+- A gradual rollout behind a feature flag.
+
+# 3. Proposed Design
+
+## The token-lists job publishes the registry every hour
+
+The token-lists job builds the registry and uploads it to S3 every hour, as three kinds of files. Mainnet and testnet chains have separate folders.
+
+```mermaid
+flowchart LR
+  job["token-lists job, every hour"] -->|uploads| files
+  subgraph files["S3"]
+    index["index.json: chains and pairs"]
+    chains["chains/ID.json: every token of one chain"]
+    top["top.json: the top tokens of every chain"]
+  end
+  job -->|POST revalidate| api["Portal API"]
+  index --> api
+  chains --> api
+  top --> api
+  top --> browser["Browser"]
+  api -->|selection, search, balances, prices| browser
+  rpc["Chain RPCs"] -->|balances on the other chains| browser
+```
+
+### `index.json`
+
+`index.json` is the map of the registry, and holds no tokens. It lists the chains and the pairs of chains that the bridge connects: 23 chains and 52 pairs today. The API reads it before any chain file. It tells the API which destinations a source chain has, whether LiFi runs on the pair, and which files hold a chain's tokens.
+
+```ts
+type IndexFile = {
+  generatedAt: string;
+  chains: {
+    chainId: number;
+    name: string;
+    parentChainId?: number; // the canonical bridge connects a chain to its parent
+    files?: string[]; // the parts of a split chain file. Without it, the file is chains/<id>.json.
+  }[];
+  pairs: {
+    sourceChainId: number;
+    destinationChainId: number;
+    hasLifi?: true; // the bridge offers LiFi on the pair
+  }[];
+};
+```
 
-The prototype does not fully implement the first example: a network-only query can suggest Base without returning all Base tokens. Returning those tokens is an explicit addition requested in this discussion.
+### Chain files
 
-Normalize case and whitespace. Match network names from supported chain metadata. Define any network aliases in shared data. A partial or ambiguous network name suggests possible networks without silently choosing one. Q3 covers ranking and ambiguous token-versus-network terms.
+`chains/<id>.json` holds every token on one chain, with the fields that routes need. The 23 chain files hold 12,011 tokens, 787 KB compressed. The API reads them to find routes, search, and read balances. The browser never loads them, because they are too big.
 
-Destination search covers all registry networks. Selecting a destination keeps the current source when it can reach that exact token. Otherwise, the backend resolves a compatible source and the UI explains the change. If no valid source exists, keep the previous transfer and show the reason.
+```ts
+type ChainFile = {
+  generatedAt: string;
+  chainId: number;
+  parentChainId?: number;
+  tokens: RegistryToken[];
+};
 
-### Browse and rank tokens
+type RegistryToken = {
+  address: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  logoURI?: string;
+  parentAddress?: string; // the canonical parent token, from the Arbitrum token lists
+  // The same asset on other chains, keyed by chain ID. Matched by LiFi's coinKey,
+  // with a short curated list that fixes wrong coinKey values.
+  counterparts?: Record<string, string>;
+  isLifi?: true; // LiFi routes the token
+  // The child chains where LayerZero bridges the token, so the canonical deposit may not go there.
+  canonicalBlockedChainIds?: number[];
+};
+```
 
-The default order on both sides is held, curated, native, then everything else. A token appears once, in its highest-priority category. Non-held tokens retain the registry's cross-chain order rather than appearing in one large block per chain.
+Next caches a fetched file only up to 2 MiB, and it stores the file in base64, which is a third larger. So the job splits each chain file over 1.25 MiB into parts of at most 1.25 MiB. `index.json` lists the parts in `files`, and the API reads them as one chain. With today's registry, only the 1.52 MB Ethereum file splits, into two parts.
 
-The published order already incorporates trading activity. Do not restore a volume column or download volume values just to recreate that order in the browser.
+### `top.json`
 
-For search, the proposed rule preserves the current PoC: matching held tokens first, then match quality, then registry rank. This can put an exact non-curated match above a partial curated match. Q3 asks PM to confirm this exception to the default browsing order.
+`top.json` holds the tokens that the pickers show before the user types: up to 1,000 per chain, about 3,600 in all, 201 KB compressed. Each token has only the fields that a picker row needs. It is the only registry file that the browser loads. The browser uses it to draw both pickers, to search them as the user types, and to build the network rail from the native tokens. The API uses it to rank search results and held tokens.
 
-Held tokens outside the top list remain discoverable. Merge matching held tokens with public search results before display and deduplicate by chain and address. A public response capped at 50 results must not silently remove a matching held token. On the destination side, selecting a held token must resolve a valid source before the transfer changes.
+```ts
+type TopFile = {
+  generatedAt: string;
+  // The tokens of all chains together, by LiFi's volumeUSD24H. Tokens without volume follow,
+  // by symbol, so chains that LiFi does not cover still have tokens in the list.
+  tokens: Token[];
+};
+
+type Token = {
+  chainId: number;
+  address: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  logoURI?: string;
+  isLifi?: true; // LiFi routes the token
+};
+```
+
+## The API builds routes from the files
+
+For a source token and a destination chain, the API finds the tokens that the source reaches:
+
+- **Canonical.** A deposit reaches the child token whose `parentAddress` is the source token. A withdrawal reaches the source token's `parentAddress`. The API drops a deposit to a chain in `canonicalBlockedChainIds`.
+- **LayerZero.** `layerZeroConfig` names the destination token.
+- **LiFi.** On a pair where the bridge offers LiFi, a source token with `isLifi` reaches every destination token with `isLifi`.
+
+The API names the same-asset tokens: the canonical token, the LayerZero token, and the LiFi counterpart. That is a few tokens per chain, and they cover most transfers. LiFi swaps can reach thousands of other tokens, so the API returns one `lifi` flag per chain for them. Every token in the browser carries `isLifi`, so the picker checks any token without another request.
+
+The API finds the canonical route of an imported token with the bridge's current import logic. It does the same for a parent-chain token that the lists do not link to a child yet, because the first deposit deploys that child. The same logic checks whether the token is an OFT, since `canonicalBlockedChainIds` only covers tokens that already have a child.
+
+The registry blocks canonical PYUSD from Ethereum to Arbitrum One, because LayerZero bridges PYUSD there. The portal lifts that block with `canonicalBlockExemptions`, so the user can pick either PYUSD. A change to the exemptions ships with the next deploy.
+
+## The API picks the default destination
+
+After a source pick, the form keeps the destination that the user picked if the new source reaches it. Otherwise the API picks the first route that exists, in this order:
 
-### Recent selections
+1. The pair's entry in `defaultDestinationOverrides`.
+2. The canonical route.
+3. The LayerZero route.
+4. LiFi to the source token's counterpart.
+5. Any other route, with LiFi to the native token first.
 
-Show a Recent row above the list when the query is empty. Each shortcut identifies the token and network. Keep separate histories for source and destination, newest first, without duplicates.
+For example, Ethereum USDC defaults to native USDC on Arbitrum One, and USDC.e stays in the list. When the canonical child does not exist yet and the source has a LiFi counterpart on the chain, the default is the counterpart, because a first deposit would create a token that nobody trades. The canonical route stays in the list. An unknown source chain falls back to ETH from Ethereum to Arbitrum One. An unreachable destination chain falls back to the first chain that the source reaches.
 
-The proposed default is four visible entries per side, stored for the current page session. Add an entry only after a user selects a token, not when a default is loaded. Recent shortcuts do not change the list's ranking.
+## Picking a destination can change the source
 
-Show recent shortcuts across network filters, as in the demo. Resolve a recent destination through the same backend selection check as any other destination. It may update the source when necessary. Q4 covers persistence and the final count.
+Users often know where the funds must arrive before they know where they come from. When the user picks a destination token that the source does not reach, the API picks the first new source that reaches it, in this order:
 
-### Token rows and balances
+1. A token on the same source chain.
+2. A token on the destination's parent chain.
+3. The destination token's counterpart.
+4. The highest-ranked token.
 
-Show the symbol, name, token logo, network, token balance when known, and selected state. Label native assets as Gas token. Make the contract address available with copy and explorer actions that do not select the row.
+For example, a user sending ETH from Ethereum picks native XAI on Xai. Ethereum cannot send native XAI, so the source becomes XAI on Arbitrum One, and the form shows the change. In the destination picker, a `Changes source` label marks the tokens that the current source does not reach, and a warning icon marks such networks and recent tokens. The user sees the change before picking. A swap icon marks the networks that the source reaches only by swapping to another token. If no source reaches the token, the picker says why, and the transfer stays the same.
 
-The registry already represents each token by its chain and address. Two tokens with the same symbol remain separate results. Native tokens use the zero address within their chain.
+A smart contract wallet exists on one chain only, so the source never changes for it. The destination picker disables the tokens that the source does not reach and says why, the swap button is off, and the source picker shows only the current chain. The API also refuses a destination pick that would change the source.
 
-Fiat values are in scope. The wired PoC reads prices from the existing LI.FI token registry, refreshed every minute. Missing prices display as unknown. A network total is shown only when every known holding on that network has a price. Holdings retain registry order within the held group; value-based ordering and price coverage remain choices for PM review. Raw amounts of different assets are never compared.
+![The form after picking XAI on Xai from ETH on Ethereum. The source is now XAI on Arbitrum One, and a notice explains the change.](rfc-unified-token-picker/source-change.png)
 
-A failed balance request means balance unknown, not zero. Keep public token results visible and report partial chain failures. Refresh wallet data after account changes and successful transfers. Do not leave the PoC's disabled automatic revalidation as the production freshness policy.
+A batch deposit sends an ERC-20 token and the destination chain's native token in one canonical deposit, for example ARB and XAI from Arbitrum One to Xai. The API allows one for every canonical ERC-20 deposit, except native USDC, OFT tokens, and the tokens on a hardcoded exclusion list.
 
-### Destination variants and route information
+## Pair rules and embed settings limit the routes
 
-Keep distinct destination assets, such as native USDC and bridged USDC.e, visible with their real names and provider information. A default does not hide the other eligible variants.
+Some pairs move only the native token, up to a limit. `nativeOnlyPairs` in `constants.ts` lists them next to the other token-specific settings. Ethereum to Arbitrum Nova allows only ETH, up to 0.01 ETH, since Nova only needs gas for withdrawals. On these pairs, `GET selection` lists only the native token and returns `maxAmount`, and the form refuses a larger amount. The rules that the UI applies today in `WithdrawOnlyUtils`, `TokenTransferDisabledUtils`, and `isDisabledCanonicalTransfer` move to `constants.ts` too.
 
-The proposed design uses labels on rows rather than a Same asset section above holdings. A same-asset label must come from backend-confirmed counterpart metadata. Canonical delivery alone does not justify claiming that two arbitrary tokens are interchangeable.
+The embedded bridge can turn features off with `disabledFeatures`, and `GET selection` applies them:
 
-Provider labels describe supported transfer methods. They do not promise a live quote, a particular fee, or a delivery time. The bridge still requests live routes for the selected pair and amount.
+- `batch-transfers` turns off batch deposits.
+- `transfers-to-non-arbitrum-chains` removes the destination chains outside the Arbitrum ecosystem.
+- `network-selection` keeps both chains as they are, so only the tokens change.
 
-### Selection, defaults, and changes to the other side
+## Search matches tokens and networks in one query
 
-Browsing networks and typing into search are temporary picker state. Selecting a token commits its token and network together. Closing without a selection preserves the transfer.
+If a query word is part of a network name, the picker suggests that network as a filter. The other words match the token's symbol and name. Held tokens come first. Then matches rank by exact symbol, symbol prefix, symbol substring, and name.
+
+| Query                                      | Result                                                                                                     |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `base`                                     | A Base suggestion and the matching tokens.                                                                 |
+| `usdc base` or `base usdc`                 | USDC tokens on Base.                                                                                       |
+| `usdc` with the Ethereum filter            | The USDC tokens on Ethereum. Below them, an `On other networks` section shows up to eight on other chains. |
+| An address that the registry does not have | A row to import the token, with an `Unverified` warning.                                                   |
+
+The picker searches the loaded lists as the user types. After 250 ms, it asks the API for the tokens outside `top.json`. With a network filter, it skips the request when `top.json` holds every token of that network, which is true for 20 of the 23 chains. `On other networks` shows matches from the loaded lists.
+
+## The page loads data when the user reaches for a picker
+
+When the user hovers or focuses a token button, the page loads `top.json` and reads all balances. `top.json` is the same for every user, so S3 serves it without calling the API. The API reads the same file to rank results. It holds every chain's native token, so the browser builds the network rail from it, with names from the bridge's chain config. The destination picker opens with the same-asset tokens from the selection, and the swap tokens appear when `top.json` loads.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Browser
+  participant S3
+  participant API
+  participant RPC as Chain RPCs
+  Browser->>API: GET selection on page load, 0.5 KB
+  User->>Browser: Hovers or focuses a token button
+  par In parallel
+    Browser->>S3: top.json, 201 KB, cached after the first load
+  and
+    Browser->>API: GET balances on the Alchemy chains, 2 to 3.5 seconds
+  end
+  Browser->>RPC: Balances on the other chains, with the top.json addresses
+  User->>Browser: Opens a picker
+  Note over Browser: Same-asset tokens from the selection show first
+  User->>Browser: Types a query
+  Note over Browser: Searches the loaded lists
+  Browser->>API: GET search after 250 ms, for tokens outside top.json
+```
+
+Ethereum, Arbitrum One, and Base have more tokens than `top.json` keeps: 6,350, 2,875, and 1,201. The browser would need their chain files to read their balances, so the API reads them, together with Arbitrum Nova. These four chains use Alchemy, and the API calls it with a server-only key. The browser reads every other chain itself, with the addresses in `top.json`, which holds all of their tokens. These chains use public RPCs that limit requests per IP, and from the server, every user would share Vercel's IPs. The read takes 2 to 3.5 seconds for an active wallet, and starting on hover hides most of that wait. A user who never reaches for a picker never triggers it. Opening a picker reads the balances again if the last read is more than 5 minutes old or if a transfer happened since. The balances response carries LiFi's price for each held token. Every 15 seconds, the form reads the balances of the two selected tokens. Every 60 seconds, it gets the prices of those tokens and of their chains' native tokens.
+
+After each upload, the token-lists job calls a revalidation endpoint on the portal. The API drops its cached registry files and purges the CDN responses built from them. S3 serves the files with `max-age=300` and `stale-while-revalidate=3600`, so a browser can keep an old `top.json` for up to 5 minutes. After that, the browser shows its copy at once and checks S3 in the background. When the file has not changed, S3 answers `304` with no body.
+
+| Visit           | Today  | This design       |
+| --------------- | ------ | ----------------- |
+| Open the bridge | 218 KB | 0.5 KB            |
+| Open a picker   | 218 KB | 201 KB more, once |
+| Open both       | 218 KB | about 202 KB      |
+| Average visitor | 218 KB | 41 KB to 55 KB    |
+
+Sizes are compressed, without prices and balances. The appendix lists every download. The average uses the PostHog picker-open rates. Some users hover a token button without opening a picker, so the real average is higher.
+
+## Limitations
 
-The backend keeps a valid explicit destination, or its eligible counterpart on a newly selected destination chain. Otherwise it uses the existing default order: configured override, source counterpart, canonical destination, LayerZero destination, then native token. Every candidate must be eligible.
+- The picker lists only the tokens in `top.json`. The user finds other tokens by searching.
+- Prices come from the bridge's LiFi token registry, which covers only the bridge's LiFi chains. A held token on another chain has no dollar value, so it sorts after the priced tokens.
+- The registry can be up to an hour old, since the token-lists job runs every hour.
+- The browser reads a chain only from `top.json`, so a chain without an Alchemy RPC must keep all its tokens there. The largest one today, Robinhood Chain, has 423. A chain that passes 1,000 tokens needs a keyed RPC first.
 
-Source and destination selections close the picker and return focus to the amount, matching the demo. The backend resolves any required change to the other side, and the form explains it. Each side remembers its browsing filter. Q1 is resolved by the full-demo instruction.
+## Later improvements
 
-A destination choice may change the source when the current source cannot reach it. This behavior is agreed. Network filters stay enabled. Selecting a token asks the backend to preserve the exact requested destination and resolve a valid source, then updates both sides together. Show the old and new source with the reason. A failed lookup leaves the transfer unchanged. The fallback source preference is proposed: keep the current source network where possible, then prefer the destination parent network, confirmed counterparts, and registry rank. Every candidate must pass the forward route rules.
+- If `top.json` must shrink, start with the logo URLs. They take 60 KB of its 201 KB compressed. The token-lists job could write a short logo ID, and a portal image route could serve it.
 
-If a source change causes a destination fallback, show the old and new destination with the reason. Preserve the user's amount only when it still refers to the same source asset. Clear obsolete quotes and revalidate the new selection before continuing. Duplicate selections and direction reversal also go through backend eligibility checks, because routes can be one-way.
+# 4. Implementation Plan
 
-### Desktop, mobile, and keyboard behavior
+The picker replaces the current token management in one release.
 
-Use a network sidebar on desktop and compact network chips on mobile. Keep search and recent selections visible while scrolling through tokens. Retain list virtualization for large results.
+## The API
 
-Focus search when opening the picker. Arrow keys move through results, Enter selects, and Escape clears a non-empty query before closing. On close, return focus to the amount, matching the demo. Keyboard selection must remain on the same token when late search or balance responses change the list.
+Every endpoint lives under `/api/token-registry/files` and is a `GET`, except `POST revalidate`. Vercel's CDN caches `selection`, `search`, and `tokens` for 1 hour with the `token-registry` cache tag, and `prices` for 30 seconds. `balances` is `private, no-store` and has a rate limit.
 
-Use accessible dialog and listbox semantics, a visible focus indicator, and an announced active option. Check the mobile layout with the keyboard open and respect reduced-motion settings. The prototype is a visual reference, not proof that these accessibility requirements already pass.
+The responses use the `Token` type of `top.json`.
 
-### Loading, errors, and imports
+```ts
+// A destination token lists the providers that reach it from the source.
+type DestinationToken = Token & { providers: ('canonical' | 'layerzero' | 'lifi')[] };
+```
 
-Show available local results immediately while a remote search runs. Distinguish loading, no matches, a failed request, and a truncated result set. Offer retry or a narrower search when appropriate. Never show No matches solely because a request failed.
+### `GET selection`
 
-A pasted unknown address uses real metadata lookup and supported import behavior. Identify the lookup network and require a deliberate selection. Do not invent a symbol, decimals, address, counterpart, or route.
+The page calls it on load and after each pick. After a destination pick, the response is the new transfer, so the page makes no second request.
 
-The local PoC looks up unknown addresses on the selected chain, or on Ethereum, Arbitrum One, and Base in All networks. Preserve that bounded lookup initially and let users choose another supported network explicitly. Metadata discovery alone does not establish transfer eligibility.
+```ts
+type SelectionParams = {
+  sourceChainId: number;
+  sourceToken?: string; // defaults to the native token
+  destinationChainId?: number; // defaults to the first chain that the source reaches
+  destinationToken?: string; // defaults to the chain's default token
+  // The side that the user just picked. The API keeps it and changes the other side if needed.
+  // 'source' replaces a destination that the new source does not reach.
+  // 'destination' replaces a source that does not reach the picked token.
+  picked?: 'source' | 'destination'; // defaults to 'source'
+  // A smart contract wallet: a destination pick never changes the source.
+  lockSourceChain?: boolean;
+  disabledFeatures?: string[]; // the embedded bridge's disabledFeatures
+};
 
-Keep the existing imported-token warning. The prototype also has verification flags for listed tokens, which our top-file contract does not have. Q6 covers those flags and the product meaning of Unverified. Absence of an imported flag is not evidence that a token is safe.
+type Selection = {
+  sourceToken: Token;
+  // Each chain that the source reaches.
+  destinationChains: {
+    chainId: number;
+    defaultToken: DestinationToken;
+    tokens: DestinationToken[]; // the same-asset tokens
+    lifi: boolean; // the source reaches every isLifi token on the chain through LiFi
+  }[];
+  destinationToken?: DestinationToken;
+  batchDeposit: boolean; // true when the transfer can be a batch deposit
+  maxAmount?: string; // the pair's limit, in token units
+  notice?: string; // why the API changed or refused the request, shown by the form
+};
+```
 
-## 4. Technical contract
+### `GET search`, `GET tokens`, `GET balances`, `GET prices`, and `POST revalidate`
 
-### Data ownership
+```ts
+// GET search: up to 50 matches, best first.
+type SearchParams = { q: string; chainId?: number }; // chainId limits the matches to one chain
+type SearchResponse = Token[];
 
-| Owner                   | Responsibility                                                                                                                                 |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Registry job            | Chain and token metadata, curated rank, counterparts, canonical relationships, LiFi participation, and generated OFT restrictions.             |
-| Portal API              | Eligible destinations, default selection, portal block rules, real import resolution, full-registry search, and uncached wallet balance reads. |
-| Picker                  | Temporary query and network filter, recent selections, rendering, keyboard state, and held-first ordering using separately loaded balances.    |
-| Existing bridge runtime | Live quotes, approvals, wallet network switching, transfer construction, submission, history, and claims.                                      |
+// GET tokens: the metadata of up to 50 tokens, for transaction history.
+// For example, ids=1:0xa0b8...,42161:0xaf88... asks for USDC on Ethereum and on Arbitrum One.
+type TokensParams = { ids: string }; // comma-separated chainId:address pairs
+type TokensResponse = Token[]; // a token outside the registry comes from its contract, without logoURI
 
-Keep `index.json`, `chains/<id>.json`, and `top.json`. Keep object-shaped JSON and logo URLs. `top.json` contains up to 1,000 tokens per chain, not a global cap of 1,000.
+// GET balances: every registry token that the address holds on Ethereum, Arbitrum One, Arbitrum Nova,
+// and Base, in the token's smallest unit.
+type BalancesParams = { address: string };
+type BalancesResponse = {
+  // priceUSD is absent when LiFi has no price.
+  tokens: (Token & { balance: string; priceUSD?: number })[];
+  failedChainIds: number[]; // the chains whose read failed
+};
 
-Keep the four current endpoint responsibilities:
+// GET prices: LiFi's USD price by `${chainId}:${address}`, for up to 20 tokens.
+type PricesParams = { tokens: string }; // comma-separated chainId:address pairs
+type PricesResponse = Record<string, number>; // a token without a price is absent
+```
 
-| Endpoint                                       | Contract retained                                                                         |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `/api/token-registry/files/selection`          | Resolve source, reachable destination chains, defaults, and the preferred destination.    |
-| `/api/token-registry/files/destination-tokens` | Return eligible destination tokens and providers, optionally filtered by chain and query. |
-| `/api/token-registry/files/search`             | Search the full registry and resolve supported unknown-address lookups.                   |
-| `/api/token-registry/files/balances`           | Return held tokens and partial chain failures. Keep `private, no-store`.                  |
+The token-lists job calls `POST revalidate` after each upload, with a shared secret. The API then drops its cached registry files and purges the `token-registry` tag from the CDN, so the next request reads the new files.
 
-A disconnected initial page needs only the small selection response for token discovery. Load the top list on source-picker intent, and destination lists on demand. A connected wallet may request balances separately. Keep the current 250 ms search debounce as the starting point.
+## The token-lists job
 
-Keep local and server search semantics identical. Local results are provisional when the loaded list is incomplete. Preserve the existing completeness signal and result limits initially. A two-character threshold may delay full source search, but the UI must not present a one-character local search as exhaustive.
-
-Public files and public API responses remain wallet-independent. Merge balances and recents in the client. A late response for an earlier source, query, or filter must not replace current results. Changing the account clears the previous account's balance display immediately.
-
-### Additions required by the UX
-
-These are proposed implementation tasks, not fields already supplied by the PoC:
-
-- Make supported network names and aliases available to both local and server search. Do not add a second hardcoded chain list to the picker.
-- Extend matching to token-plus-network queries and network-only queries. Expose network suggestions separately from token results.
-- Support scoped matches and On other networks results with clear completeness information. Destination selections from either section use the same backend source-resolution rules.
-- Merge locally known held matches with remote results. Define a wallet-independent eligibility lookup for held destinations not present in a capped response.
-- Expose confirmed counterpart identity if the UI shows a same-asset label. Current `DestinationOption` provider IDs are not enough to derive it.
-- Provide a reason when selection resolution changes a requested destination. Do not duplicate backend default rules in UI copy logic.
-- Preserve import provenance in every display path that needs a warning, including recents. Resolve verification semantics before adding a general verification badge.
-- Validate external registry files and request inputs at the boundary before production use. The PoC's type assertions do not provide runtime validation.
-
-Choose the exact additive response fields during implementation review. These additions must not change the meaning of existing fields without a contract version change.
-
-### Caching and freshness
-
-Retain the technical RFC's separation between file caching, API response caching, canonical-import caching, and private balances. An hourly generator does not mean every browser sees updates within one hour: CDN, Next, and API caches can each serve older data.
-
-Do not describe a redeploy as a guaranteed cache reset. Version file contracts when their meaning changes. Q8 covers the acceptable age of ranking and eligibility data, consistency between browser and API snapshots, and how urgent route blocks bypass cached responses. The UI must tolerate a token in `top.json` no longer being eligible when the API resolves it.
-
-### Payload format decision
-
-Keep the current format. On the November 18 top-file snapshot, array encoding saved only about 3 to 5 KB in local Brotli tests. Replacing logo URLs with numeric sprite indexes saved about 36 to 43 KB of JSON, but those measurements exclude the replacement images. A shared URL dictionary increased the compressed size. These are experimental results, not a committed performance target.
+[token-lists#214](https://github.com/OffchainLabs/arbitrum-token-lists/pull/214) holds the job. Every hour, it builds the mainnet and testnet registries, drops the tokens that LiFi flags unless another source lists them, splits the chain files over 1.25 MiB, uploads the files to S3, and calls `POST revalidate`. A second workflow checks `index.json` every hour and posts to Slack when the file is more than 3 hours old.
 
-There is no proven total-download benefit that justifies adding tuple decoding or sprite generation to this work. Keep volume out of the picker payload and use the published ordering.
-
-## 5. Differences and decisions
-
-This register covers the behavior and technical differences identified in the reviewed picker and bridge flows. The full interface is in scope. Differences caused by real data or unsupported backend capabilities remain explicit.
-
-| ID  | Difference                                                                                                                                                                 | Decision and reason                                                                                                                                                            | Status                                                         |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| D01 | Our PoC uses registry files and real APIs; the prototype uses a static snapshot and simulated transfers.                                                                   | Use our technical foundation and the prototype as the UX reference.                                                                                                            | Agreed                                                         |
-| D02 | The reference publishes a bundled application, while our PoC uses maintained TypeScript.                                                                                   | Port the demo styles and interaction structure into React components, using the existing SDK and registry APIs.                                                                | Implemented choice                                             |
-| D03 | Our order is held, curated, native, remainder. The prototype has native-before-pins scoring and a destination same-asset group above holdings.                             | Keep our agreed list order on both sides. Use counterpart labels without an extra top-ranked section.                                                                          | Agreed order; proposed labels                                  |
-| D04 | Our top list is capped per chain. The prototype also uses a global most-traded list in All networks.                                                                       | Keep the per-chain coverage and existing cross-chain rank so smaller chains remain represented.                                                                                | Proposed                                                       |
-| D05 | Our search matches a whole token query. The prototype splits words and also recognizes network names. Network-only search still requires a token-word match in its bundle. | Add mixed search and the requested `base` behavior. Confirm ambiguity and search ordering in Q3.                                                                               | Proposed; Q3 open                                              |
-| D06 | Our search uses public server results with a cap. The prototype searches its loaded snapshot and applies wallet-value scoring.                                             | Keep full-registry server search and merge held matches locally. Never send a wallet address to public search to rank results.                                                 | Proposed                                                       |
-| D07 | The prototype shows other-network results. Our picker filters to one chain or all chains.                                                                                  | Add a separate section without silently changing the active filter. Resolve a valid source on selection in both sections.                                                      | Proposed                                                       |
-| D08 | The demo has recent selections across filters; the original PoC had none.                                                                                                  | Keep four visible recent selections per side for the page session, across filters. Revalidate destination selections.                                                          | Implemented; production retention open, Q4                     |
-| D09 | The demo contains static prices and sorts holdings by dollar value.                                                                                                        | Use live LI.FI prices for fiat values. Keep unknown prices unknown and preserve registry order within holdings for now.                                                        | Fiat in scope; source and ordering proposed, Q5                |
-| D10 | The original PoC opened the destination picker after a source change.                                                                                                      | Return to the form and focus the amount after either selection, as in the demo. Explain backend adjustments.                                                                   | Agreed, Q1 resolved                                            |
-| D11 | The original PoC restricted destinations to the current source. The prototype adjusts the source when necessary.                                                           | Allow destination-first selection. Preserve a compatible source; otherwise resolve a valid replacement and explain the change. Source preference order remains a draft choice. | Agreed behavior; proposed preference order                     |
-| D12 | Defaults in our PoC use explicit preferences, counterpart metadata, and configured overrides. The prototype uses symbol aliases and heuristics.                            | Keep backend defaults, including current Robinhood rules. Preserve a valid user preference and explain fallbacks.                                                              | Proposed                                                       |
-| D13 | The prototype can generate synthetic counterpart addresses. Our API resolves real canonical relationships and imports.                                                     | Never use synthetic identities or symbol equality as proof of a route or counterpart.                                                                                          | Proposed                                                       |
-| D14 | The prototype invents imported metadata and a network when needed. Our lookup reads real metadata on bounded networks.                                                     | Keep real lookup and name the network. Include Base from the current local PoC; the existing technical RFC still mentions only Ethereum and Arbitrum One.                      | Proposed                                                       |
-| D15 | Prototype verification flags cover listed tokens and curated pins. Our warning currently describes imported tokens only.                                                   | Preserve import provenance. Do not translate registry membership into a safety claim.                                                                                          | Open, Q6                                                       |
-| D16 | The demo simulates EVM and Solana wallets. The PoC registry and selection APIs use EVM identities.                                                                         | Use real AppKit EVM connection. Solana requires extending registry identities and selection APIs; do not add a simulated wallet or fake token rows.                            | Implementation gap, Q9                                         |
-| D17 | The prototype offers same-chain swaps and reverses some identical selections automatically. Our registry defines directional supported pairs.                              | Do not infer a swap or reverse route. Keep current supported pairs and revalidate any direction change.                                                                        | Proposed                                                       |
-| D18 | Prototype provider chips include CCTP and simulated route recommendations. Our picker contract exposes canonical, LayerZero, and LiFi.                                     | Preserve real runtime provider behavior. Do not add a provider because a demo displays it. Reconcile CCTP labeling with existing runtime routes before release.                | Proposed                                                       |
-| D19 | The original PoC stopped at selection. The demo has routes, review, progress, and history.                                                                                 | Port the whole interface. Read live quotes and prices, invoke existing approval/transfer SDKs, and derive status from receipts or provider execution updates.                  | Agreed full interface, Q7 resolved                             |
-| D20 | The demo replaces the form with a picker and uses a mobile sheet.                                                                                                          | Use its CSS dimensions and responsive behavior, including inline desktop picker, mobile chips, recents, and keyboard navigation.                                               | Implemented; physical keyboard and accessibility review remain |
-| D21 | Prototype loading delays are simulated. Our results can arrive late, fail, or be incomplete.                                                                               | Drive loading from real requests. Keep stale responses from changing current selection and preserve partial balance failures.                                                  | Proposed                                                       |
-| D22 | The prototype uses tuples, numeric logo indexes, and packed flags. Our files use objects and logo URLs.                                                                    | Keep our file format because measured transfer savings are small or exclude image cost.                                                                                        | Proposed                                                       |
-| D23 | The demo snapshot contains prices, market cap, and volume. Our published top file has metadata and rank only.                                                              | Use live prices separately. Keep the published rank. Do not invent volume, market cap, verification flags, or Popular group boundaries absent from metadata.                   | Implemented choice; data coverage open                         |
-| D24 | The prototype loads its snapshot before rendering. Our PoC loads selection first and lists on demand.                                                                      | Keep on-demand loading, public caches, and separate private balances. Preserve URL parameters.                                                                                 | Proposed                                                       |
-| D25 | The demo hardcodes network groups and warnings.                                                                                                                            | Derive networks from the index and group child chains using parentChainId. Reuse real Nova restrictions. Featured-network groups need authoritative metadata.                  | Implemented choice                                             |
-| D26 | The prototype has a fixed snapshot. Our browser and API can observe different cached registry versions.                                                                    | Keep backend resolution authoritative and define the freshness policy before production rollout.                                                                               | Open, Q8                                                       |
-| D27 | Custom user-added chains are supported elsewhere in the bridge but are not fully covered by this registry picker.                                                          | Preserve existing custom-chain behavior until its replacement is specified and tested. Do not remove it as incidental cleanup.                                                 | Open, Q9                                                       |
-| D28 | The PoC suppresses automatic SWR revalidation. The prototype balances never need real refresh.                                                                             | Refresh balances after wallet changes and transfers, and define periodic freshness during implementation.                                                                      | Proposed                                                       |
-| D29 | A destination-chain control in the PoC can update the selection and URL immediately. The prototype's network rail filters the picker before a token is selected.           | Treat picker network changes as browsing. Commit token and network together on token selection, so closing the picker cancels unfinished browsing.                             | Proposed                                                       |
-| D30 | The demo can retain an amount after changing source assets.                                                                                                                | Clear the amount when source identity changes. Discard old quotes, bind review to a quote snapshot, and reject an expired quote or changed signing account.                    | Implemented choice                                             |
-
-## 6. Decisions still needed
-
-Q1, Q2, and Q7 are resolved. Selections return to the form; destination choices may adjust the source; the full demo interface is in scope. The user reconfirmed held → curated → native → rest on both sides on November 19. Source fallback preferences remain an implementation choice.
-
-| ID  | Owner                     | Decision needed                                                                                                      | Draft recommendation and consequence                                                                                                                                                                                            |
-| --- | ------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q3  | PM and engineering        | Should relevance outrank curated/native priority during search? How should ambiguous network and token names behave? | Keep held matches first, then relevance, then registry rank. Recognize an exact network query such as `base`; keep ambiguous matches visible with explicit network suggestions. Confirm ordering within holdings as part of Q5. |
-| Q4  | PM and design             | How many recents, and should they survive page reloads or wallet changes?                                            | Start with four entries per side for the page session. Longer persistence needs a retention and account-switch policy. Revalidate destinations under either choice.                                                             |
-| Q5  | PM and engineering        | Which live price source and missing-price policy should ship? Should holdings sort by value within the held group?   | Fiat display is in scope. The PoC uses LI.FI prices, omits incomplete totals, and keeps registry order within holdings.                                                                                                         |
-| Q6  | PM and engineering        | What does Unverified mean, which source supplies it, and which warnings require acknowledgement?                     | Keep the existing imported-token warning and production warning flows. Define a separate contract before labeling listed tokens as verified or unverified.                                                                      |
-| Q8  | Engineering with PM input | How stale may rankings and eligibility be? How are urgent blocks applied, and must browser/API snapshots be atomic?  | Separate ranking freshness from eligibility freshness. Define invalidation or revalidation for urgent blocks before launch. Do not promise that an hourly job provides hourly end-to-end freshness.                             |
-| Q9  | Engineering and PM        | How do Solana, same-chain swaps, standalone CCTP, and custom-chain onboarding enter the registry model?              | Extend authoritative identities and eligibility before showing these capabilities. The full UX scope is agreed; current backend coverage is not equivalent to the simulated demo.                                               |
-
-## 7. Acceptance criteria
-
-Use fixed registry and wallet fixtures for behavior checks. Use a live environment separately to verify cache headers and real API integration. These criteria describe work to prove during implementation; they are not results of this RFC draft.
-
-| Scenario                                               | Required outcome                                                                                                                                        |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Search `base`                                          | Base suggestion plus tokens on Base. Selecting the suggestion changes only the picker filter.                                                           |
-| Search `usdc base` and `base usdc`                     | Equivalent eligible token matches on Base. Selecting Base preserves the remaining token query.                                                          |
-| Ethereum filter with a Base match                      | Separate other-network section. Clear network labels and no silent filter change.                                                                       |
-| Default browsing on either side                        | Held, curated, native, remainder; deduplicated across chains and categories.                                                                            |
-| Held token outside the top file or public search cap   | Matching source token remains discoverable. A destination selection must resolve a valid source before updating the transfer.                           |
-| Search beyond the per-chain top limit                  | Full registry search finds the token. A capped result explains that more matches exist.                                                                 |
-| Recent selection after source change                   | Resolve the requested destination and preserve or adjust the source. Keep chain and address identity exact.                                             |
-| USDC and USDC.e destinations                           | Both appear when eligible, with accurate provider and counterpart information.                                                                          |
-| Same symbol on unrelated contracts                     | No inferred equivalence or fabricated canonical route.                                                                                                  |
-| Change source with an explicit destination             | Preserve it when valid; otherwise follow the agreed fallback UX and explain the change.                                                                 |
-| Choose a destination unsupported by the current source | Keep the requested destination and resolve a compatible source. Explain any source change. If no route exists, keep the previous transfer and show why. |
-| Unknown address                                        | Real metadata on an identified network, correct provenance warning, and independent route validation.                                                   |
-| One balance RPC fails                                  | Other balances render. The failed chain is unknown, not shown as zero or empty holdings.                                                                |
-| Wallet changes during a request                        | Old account balances never appear under the new account.                                                                                                |
-| Search or source changes during a request              | Late responses cannot overwrite the active query, selection, or keyboard target.                                                                        |
-| URL load, refresh, and navigation                      | Preserve supported query parameters and resolve the same valid token identities.                                                                        |
-| Desktop, mobile keyboard, and keyboard-only use        | Network filtering, recents, search, selection, focus restoration, and escape behavior work without losing access to controls.                           |
-| Import or block rules                                  | Transfer-disabled, withdraw-only, OFT, and existing warning behavior remain enforced.                                                                   |
-| Route and transaction integration                      | Correct source and destination feed real quotes, approvals, transfers, and claims; no simulated values enter execution.                                 |
-| Initial loading and caching                            | No full registry download on initial disconnected load. Public responses contain no wallet-specific ranking; balances remain private.                   |
-| Registry update or urgent block                        | The approved Q8 policy holds even when browser and API caches differ.                                                                                   |
-| Custom-chain navigation                                | Existing supported behavior still works until an approved replacement is available.                                                                     |
-
-## 8. Delivery and reconciliation
-
-1. Review the proposed choices and resolve the open questions that affect first-release scope. Record the approver and date in this document.
-2. Reconcile the technical RFC with this decision register. In particular, update mixed search, import lookup networks, post-selection flow, freshness, and provider-label coverage.
-3. Implement and verify shared search semantics and the required API additions before wiring the new picker. Keep fixtures for the differences above.
-4. Build the responsive picker, recents, and keyboard behavior against those contracts. Exercise the acceptance scenarios on both sides.
-5. Integrate with real bridge selection and quote state. Verify existing approval, warning, custom-chain, and claim behavior before removing any old token-management code.
-6. Remove replaced production callers once the new path passes acceptance. Do not introduce a permanent duplicate token model.
-
-This RFC does not authorize a production deployment or declare PM approval. It provides the shared behavior, technical boundaries, and decision record for that review.
-
-## 9. Wired PoC and verification
-
-The PoC is at `/token-registry-poc/top` in the `token-poc-top` workspace. It ports the demo's full layout while keeping network and token identities in the registry model.
-
-### Connected behavior
-
-- The picker replaces the bridge form on desktop and becomes a sheet on mobile. Each side remembers its filter. Search recognizes network names and mixed queries, offers network suggestions, and searches the full registry beyond the top list. Recents, keyboard selection, copy, and explorer actions use real token identities.
-- Both lists retain held → curated → native → rest. No Same asset section precedes holdings. The published top-file order supplies curated/native ordering; it does not expose group boundaries for a separate Popular heading.
-- Destination selection calls the backend resolver. A compatible source stays selected; otherwise the backend returns a valid replacement and the UI explains it. Neither symbols nor reverse-route assumptions establish support.
-- Wallet connection uses the existing AppKit instance. Portfolio inspection remains read-only under Prototype notes. The transfer form reads the connected account's selected-token balances directly, so an inspected address cannot supply spendable funds.
-- Prices come from the existing LI.FI registry through `/api/token-registry/files/prices`. Quotes come from the real LI.FI endpoint and canonical/LayerZero SDK estimates. Quotes refresh every 30 seconds on the form. Unknown fees and prices stay unknown.
-- Settings use the demo popover. Auto slippage currently maps to the existing 0.5% default; this is an explicit implementation choice. Route priority changes the default selection. A custom recipient is included in the quote and execution request.
-- Max reserves estimated source-paid gas with the existing 40% buffer and provider fees. Native deposits include retryable costs; custom gas-token deposits include child gas paid in the bridged token. Nova uses the existing ETH-only amount limit. A changed selection invalidates an in-flight Max calculation.
-- Review captures the exact quote and recipient. Confirm invokes existing SDK approval and transfer methods. The adapter checks the signing account, prevents duplicate starts, and rejects quotes older than 90 seconds. This expiry is a PoC choice, not a provider guarantee.
-- Progress comes from source receipts, Arbitrum messages, LayerZero status, or LI.FI execution updates. A timer never marks a transfer complete. Canonical withdrawals expose Claim only when the message is confirmed. LI.FI failures with execution state expose Resume. RPC outages retain the last confirmed state and show a retry message.
-- Txns contains transfers started in the current page session. Reload clears this session history, matching the demo's in-memory history model. Production recovery across reloads remains necessary before release.
-
-### Remaining differences and gaps
-
-- The registry supplies EVM chains. The demo's simulated Solana flow, same-chain swaps, custom-chain onboarding, and standalone CCTP option are not yet covered by this registry integration. Actual LI.FI routes can name their underlying providers. No simulated route is added to fill a visual slot.
-- Network groups use parent-chain metadata rather than the demo's handpicked featured networks. Token logos use registry URLs rather than sprite indexes. Holdings keep stable registry order within their group; the demo sorts them by dollar value.
-- General verification flags, volume, market cap, and curated-group boundaries are absent from the current file contract. Imported tokens show provenance warnings. Missing fields are not fabricated.
-- AppKit provides the actual connection/account dialogs. Their contents depend on installed wallets and differ from the demo's simulated EVM/Solana buttons. The surrounding nav and connected-account control follow the reference layout.
-- The port invokes existing SDKs directly with explicit source/destination addresses. This proves an integration path; it does not establish parity with every warning, smart-contract-wallet flow, fee check, and recovery path in the production TransferPanel. Those need a production integration review.
-
-### Observed checks
-
-Headless Chrome checks used the running Next application and live APIs. Search results, prices, destination responses, and provider quotes were not mocked.
-
-- Desktop and mobile form/picker layouts, Base search and suggestion, remembered filters, settings, route cards, empty transaction history, and navigation passed. Mobile width was 390 pixels; desktop width was 1440 pixels.
-- A live 0.1 ETH Ethereum → Arbitrum query returned the canonical bridge and LI.FI routes through Layerswap and Relay. Amounts, costs, providers, and availability can change on subsequent requests.
-- Live checks of the new interface also passed destination-first Xai selection, source-change explanations, URL reload, read-only holdings, held-first ordering on both sides, recents, and account clearing.
-- Amount tests cover integer precision beyond JavaScript's safe integer range, decimal rejection, fee reservation, and unknown fiat prices.
-- An injected read-only test wallet passed AppKit connection, live account balance reads, live canonical quotes, recipient validation, review, and transaction rejection. The SDK reached `eth_sendTransaction`; the test connector rejected it before signing, and the UI showed the error without inventing a transaction hash. No approvals, transfers, or claims were submitted. Successful signing, cross-chain completion, claim, resume, and production warning parity still require wallet-based acceptance tests. Physical mobile keyboards and screen readers were not tested.
-- All 304 app tests passed. Repository type checking and ESLint on the changed code passed.
-- The earlier full repository test command reached 1,330 passing bridge tests and eight failing subgraph tests requiring `localhost:3000`; the PoC server uses 3017. It stopped before integration tests. Do not count that run as a full pass.
-
-### Test it locally
-
-1. In `token-poc-top`, run `mise exec -- pnpm --filter app run css:build`.
-2. Run `mise exec -- pnpm --filter app exec next dev --port 3017` and open `http://localhost:3017/token-registry-poc/top`.
-3. Search `base` and `usdc base`, select a network suggestion and token, and reopen the picker to check its filter and recents.
-4. Select Xai native XAI as the destination from Ethereum ETH. Confirm the source changes to the backend-resolved Arbitrum XAI and that the form explains why.
-5. Open Prototype notes to inspect a real address or API responses. Inspection does not connect a signing wallet.
-6. Enter an amount to compare live routes. Use Bridge settings to change priority and slippage. Connect a wallet to check balance-aware amounts, custom recipients, and review.
-7. Treat Confirm as a real wallet transaction flow. Approvals and transfers require wallet confirmation; they are not demo animations.
+## The bridge code that the picker replaces
+
+`useSelection` replaces `useSelectedToken` and `useDestinationToken`. The picker replaces the network dialogs, `TokenSearch`, and `DestinationTokenSearch`. `batchDeposit` from `GET selection` replaces the batch support that the browser computes today. `ERC20BridgeToken`, `bridgeTokens`, `TokenListSyncer`, and `useTokenLists` go away. The code that reads token data from them, such as `Route.tsx`, `useRoutesUpdater`, `TokenPriceUtils`, `useTokenDecimals`, and `TokenInfo`, reads the selected `Token` instead.
+
+Today, transaction history takes token logos from the lists, and the browser reads each token's symbol and decimals from its contract. In this design, every row gets all three from `GET tokens`: deposits, withdrawals, and LiFi transfers. The API reads them from the chain files. For a token that the registry does not have, such as an imported one, it reads the symbol and decimals from the contract, and the token has no logo.
+
+## Analytics
+
+The picker keeps the events `Token Picker Opened`, `Token Search Performed`, and `Token Selected`, so the PostHog dashboard keeps its history. They gain the token's chain, the list section of the pick, the network filter, and whether the pick changed the source. `Token Selected` sends the token's address on its own chain. Two events are new: `Token Network Filter Selected` and `Token Imported`.
+
+# 5. Testing Plan
+
+The token-lists repo tests the generator: the `top.json` order and limit, the counterpart matching, flagged tokens, and each token field.
+
+API tests cover each step of the default order, each provider and block list, the import of an unlisted token, the canonical route of a token that has no child yet, each source change after a destination pick, `lockSourceChain`, each pair rule and disabled feature, `batchDeposit`, and a balance read where one chain fails.
+
+Acceptance tests run on fixed registry fixtures and cover each goal. These need a specific proof:
+
+| Behavior          | Required proof                                                                                        |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| Initial render    | The form renders from one selection under 1 KB, with no registry list.                                |
+| Search            | `usdc base` and `base usdc` show USDC on Base. A search finds a token outside `top.json`.             |
+| Source pick       | The form fills in the default destination. A picked destination stays when the new source reaches it. |
+| Destination first | Picking XAI on Xai from Ethereum ETH changes the source to XAI on Arbitrum One.                       |
+| URL               | Existing links, including legacy and batch deposit links, open the same transfer.                     |
+| Batch deposit     | The form offers a batch deposit only when the selection has `batchDeposit`.                           |
+| Custom chain      | Add a chain from settings, select it, import a token, deposit, withdraw, and claim.                   |
+| Embedded bridge   | With `disabledFeatures=batch-transfers`, the form offers no batch deposit.                            |
+| Smart wallet      | A smart contract wallet cannot pick a token that the source does not reach.                           |
+
+# 6. Appendix
+
+## What the user downloads
+
+Measured on November 18, 2026, against a registry with 23 chains. Today's numbers come from the production bridge on the same day, from Ethereum to Arbitrum One. The selection and `top.json` rows include the route fields of this design, measured on November 20.
+
+| Download                    | When                    | Tokens |      Raw | Compressed |
+| --------------------------- | ----------------------- | -----: | -------: | ---------: |
+| Selection, Ethereum ETH     | page load, token change |      7 |   5.2 KB |     0.5 KB |
+| `top.json`                  | token button hover      |  3,597 |   795 KB |     201 KB |
+| Search for "usdc"           | picker search           |     50 |    11 KB |     2.5 KB |
+| Balances, one active wallet | token button hover      |    322 |    86 KB |      23 KB |
+| Token lists today           | every page load         |        | 1,210 KB |     218 KB |

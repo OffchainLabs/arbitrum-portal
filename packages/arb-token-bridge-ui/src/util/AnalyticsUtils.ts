@@ -15,6 +15,16 @@ type AssetType = EcosystemConfig['nativeAssetType'] | 'ERC-20';
 type TransferDirection = 'Deposit' | 'Withdrawal';
 type FastBridgeName = `${FastBridgeNames}`;
 type TokenPickerSide = 'source' | 'destination';
+// The list section of a picked token in the unified token picker.
+type TokenPickerSection = 'recent' | 'same-asset' | 'held' | 'top' | 'search';
+// The unified token picker lists tokens of every chain, so its events name the token's chain, the
+// network filter, the list section, and whether a destination pick changed the source.
+type UnifiedPickerProperties = {
+  tokenChainId?: number;
+  networkFilter?: number;
+  section?: TokenPickerSection;
+  changedSource?: boolean;
+};
 // mirrors RetryableLookupResult['type'], kept separate so the reported values stay stable
 type RetryableLookupOutcome =
   | 'retryables'
@@ -166,7 +176,7 @@ type AnalyticsEventMap = {
     destinationChainId: number;
     isConnected: boolean;
     query: string;
-  };
+  } & Pick<UnifiedPickerProperties, 'networkFilter'>;
   'Token Selected': {
     side: TokenPickerSide;
     sourceChainId: number;
@@ -174,6 +184,22 @@ type AnalyticsEventMap = {
     isConnected: boolean;
     tokenAddress: string;
     hasBalance: boolean;
+  } & UnifiedPickerProperties;
+  'Token Network Filter Selected': {
+    side: TokenPickerSide;
+    sourceChainId: number;
+    destinationChainId: number;
+    isConnected: boolean;
+    // Undefined for All networks.
+    networkFilter?: number;
+  };
+  'Token Imported': {
+    side: TokenPickerSide;
+    sourceChainId: number;
+    destinationChainId: number;
+    isConnected: boolean;
+    tokenChainId: number;
+    tokenAddress: string;
   };
   'USDG Suggestion Banner': {
     action: 'shown' | 'switched' | 'dismissed';
