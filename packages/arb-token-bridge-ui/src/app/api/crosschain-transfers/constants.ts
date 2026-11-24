@@ -1,7 +1,7 @@
 import { ChainId } from '../../../types/ChainId';
 import { addressesEqual } from '../../../util/AddressEquality';
 import { CommonAddress } from '../../../util/CommonAddressUtils';
-import { type EcosystemConfig, ecosystems } from '../../../wallet/ecosystems';
+import { type EcosystemConfig, ecosystems, getLifiOnlyChains } from '../../../wallet/ecosystems';
 import type { WalletEcosystem } from '../../../wallet/types';
 
 type NonEvmEcosystem = Exclude<WalletEcosystem, 'evm'>;
@@ -57,6 +57,23 @@ const evmLifiChains: Record<number, LifiChainConfig> = {
     destinationChainIds: [ChainId.Ethereum, ChainId.ArbitrumOne, ChainId.ApeChain],
     allowsUnmatchedTokens: true,
   },
+  // LiFi has no route between Elysium and Arbitrum Nova
+  [ChainId.Elysium]: {
+    destinationChainIds: [
+      ChainId.Ethereum,
+      ChainId.ArbitrumOne,
+      ChainId.ApeChain,
+      ChainId.RobinhoodChain,
+    ],
+    sourceChainIds: [
+      ChainId.Ethereum,
+      ChainId.ArbitrumOne,
+      ChainId.ApeChain,
+      ChainId.Base,
+      ChainId.RobinhoodChain,
+      ChainId.Solana,
+    ],
+  },
 };
 
 // Keyed by ecosystem, so a new ecosystem fails to compile until it declares its LiFi chains
@@ -103,7 +120,14 @@ export function getDisabledLifiChainIds(
   );
 }
 
-const disabledChainIds = getDisabledLifiChainIds(ecosystems, nonEvmLifiChains);
+// LiFi-only chains whose flag is off, such as Elysium, have no LiFi routes either
+const enabledLifiOnlyChainIds = new Set(getLifiOnlyChains().map((chain) => chain.id));
+const disabledChainIds = new Set([
+  ...getDisabledLifiChainIds(ecosystems, nonEvmLifiChains),
+  ...getLifiOnlyChains({ includeDisabled: true })
+    .map((chain) => chain.id)
+    .filter((chainId) => !enabledLifiOnlyChainIds.has(chainId)),
+]);
 
 /** Merges each chain's destinations and sources into one list of destinations per source chain */
 export function buildLifiDestinationChainIds(
