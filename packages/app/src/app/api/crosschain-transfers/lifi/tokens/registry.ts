@@ -171,8 +171,9 @@ function isExcludedToken(token: LifiSdkToken, chainId: number): boolean {
 }
 
 // LiFi lists about 5,800 Solana tokens and fewer than half are verified. Listing only the verified
-// ones among those without a coinKey keeps the token list small enough to load quickly.
-const VERIFIED_ONLY_UNMATCHED_TOKEN_CHAIN_IDS = new Set<number>([ChainId.Solana]);
+// ones among those without a coinKey keeps the token list small enough to load quickly. Elysium is a
+// new chain, so it only lists the tokens LiFi has verified. Users can still import others by address.
+const VERIFIED_ONLY_UNMATCHED_TOKEN_CHAIN_IDS = new Set<number>([ChainId.Solana, ChainId.Elysium]);
 
 // LiFi's API returns `verificationStatus`, but its SDK `Token` type leaves it out
 type LifiApiToken = LifiSdkToken & { verificationStatus?: 'verified' | 'unverified' | 'flagged' };
