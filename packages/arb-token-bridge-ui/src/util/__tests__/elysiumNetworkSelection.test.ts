@@ -16,6 +16,7 @@ async function loadWithElysiumFlag(enabled: boolean) {
     ...(await import('../queryParamUtils')),
     ...(await import('../../app/api/crosschain-transfers/constants')),
     ...(await import('../../wallet/ecosystems')),
+    ...(await import('../txHistoryRoutes')),
   };
 }
 
@@ -33,6 +34,12 @@ describe.sequential('Elysium network selection', () => {
     }
     // Still LiFi-only, so code that reads an old Elysium transfer treats it as one
     expect(modules.isLifiOnlyChain(ChainId.Elysium)).toBe(true);
+    // Past Elysium transfers stay in the history
+    expect(
+      modules
+        .getTxHistoryRoutes({ isTestnetMode: false })
+        .filter((route) => [route.parentChainId, route.childChainId].includes(ChainId.Elysium)),
+    ).not.toHaveLength(0);
   });
 
   it('offers the Elysium pairs while the flag is on', async () => {
