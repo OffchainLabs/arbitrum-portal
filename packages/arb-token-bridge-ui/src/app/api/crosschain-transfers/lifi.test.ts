@@ -7,6 +7,7 @@ import { ETHER_TOKEN_LOGO } from '../../../constants';
 import { createMockLifiRoute } from '../../../test-utils/lifi';
 import { ChainId } from '../../../types/ChainId';
 import { CommonAddress } from '../../../util/CommonAddressUtils';
+import { getBridgeUiConfigForChain } from '../../../util/bridgeUiConfig';
 import { SOLANA_NATIVE_TOKEN_ADDRESS } from '../../../wallet/ecosystems/solana';
 import {
   GET,
@@ -246,8 +247,8 @@ describe('parseLifiRoute', () => {
     ]);
   });
 
-  it('keeps the LiFi logo of native HYPE on Elysium and the local logo of ETH elsewhere', () => {
-    const hypeLogo = 'https://example.com/hype.png';
+  it('uses the chain config logo of native HYPE on Elysium and the local logo of ETH elsewhere', () => {
+    const hypeLogo = getBridgeUiConfigForChain(ChainId.Elysium).nativeTokenData?.logoUrl;
     const step = createMockLifiStep({
       id: 'step-1',
       tool: 'relay',
@@ -261,8 +262,13 @@ describe('parseLifiRoute', () => {
       feeAmountUSD: '2',
       executionDuration: 4,
     });
-    // Elysium's zero address is HYPE, with LiFi's logo
-    const hype = { ...step.action.fromToken, symbol: 'HYPE', name: 'HYPE', logoURI: hypeLogo };
+    // Elysium's zero address is HYPE. LiFi sends its own logo, which the chain config logo replaces
+    const hype = {
+      ...step.action.fromToken,
+      symbol: 'HYPE',
+      name: 'HYPE',
+      logoURI: 'https://example.com/lifi-hype.png',
+    };
     step.action.fromToken = hype;
     step.action.toToken = { ...step.action.toToken, logoURI: 'https://example.com/eth.png' };
     step.estimate.gasCosts = step.estimate.gasCosts.map((cost) => ({ ...cost, token: hype }));
@@ -277,6 +283,7 @@ describe('parseLifiRoute', () => {
       toChainId: String(ChainId.ArbitrumOne),
     });
 
+    expect(hypeLogo).toBeDefined();
     expect(route.fromAmount.token.logoURI).toBe(hypeLogo);
     expect(route.gas.map((cost) => cost.token.logoURI)).toEqual([hypeLogo]);
     expect(route.fee.map((cost) => cost.token.logoURI)).toEqual([hypeLogo]);
