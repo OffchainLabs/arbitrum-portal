@@ -73,6 +73,7 @@ export const evmEcosystem: EcosystemConfig = {
   // quotes about 0.0003 HYPE of gas for an Elysium transfer
   gasBufferBeforeQuote: 1_000_000_000_000_000n,
   lifiOnlyChains: [elysium],
+  isLifiOnlyChainEnabled: (chainId) => chainId !== ChainId.Elysium || isElysiumEnabled(),
   hasGasPrice: true,
   isAppKitNetworkIdChainId: true,
   hasTokenApprovals: true,

@@ -1,8 +1,7 @@
 import type { Chain } from 'viem';
 
-import { ChainId } from '../../types/ChainId';
 import type { WalletEcosystem } from '../types';
-import { evmEcosystem, isElysiumEnabled } from './evm';
+import { evmEcosystem } from './evm';
 import { solanaEcosystem } from './solana';
 
 export type ValidationOptions = {
@@ -42,6 +41,11 @@ export type EcosystemConfig = {
    * token addresses and no canonical bridge
    */
   lifiOnlyChains: readonly Chain[];
+  /**
+   * Whether a chain of `lifiOnlyChains` is enabled, on top of `isEnabled`. For example, Elysium has
+   * its own feature flag in the always enabled EVM ecosystem
+   */
+  isLifiOnlyChainEnabled: (chainId: number) => boolean;
   /** Chains price gas with an EVM gas price, as returned by `eth_gasPrice` */
   hasGasPrice: boolean;
   /** AppKit identifies the networks of this ecosystem by their chain id, so the connect modal can preselect one */
@@ -65,13 +69,13 @@ export const ecosystems: Record<WalletEcosystem, EcosystemConfig> = {
 
 /** Built-in chains that only reach Arbitrum through LiFi, such as Solana and Elysium */
 export function getLifiOnlyChains({ includeDisabled = false } = {}): Chain[] {
-  return (
-    Object.values(ecosystems)
-      .filter((ecosystem) => includeDisabled || ecosystem.isEnabled())
-      .flatMap((ecosystem) => ecosystem.lifiOnlyChains)
-      // Elysium has its own feature flag, since the EVM ecosystem is always enabled
-      .filter((chain) => includeDisabled || chain.id !== ChainId.Elysium || isElysiumEnabled())
-  );
+  return Object.values(ecosystems)
+    .filter((ecosystem) => includeDisabled || ecosystem.isEnabled())
+    .flatMap((ecosystem) =>
+      ecosystem.lifiOnlyChains.filter(
+        (chain) => includeDisabled || ecosystem.isLifiOnlyChainEnabled(chain.id),
+      ),
+    );
 }
 
 /** Whether a chain only reaches Arbitrum through LiFi, whether or not its ecosystem is enabled */

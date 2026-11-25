@@ -60,6 +60,8 @@ export const solanaEcosystem: EcosystemConfig = {
   // the amount
   gasBufferBeforeQuote: 1_000_000n,
   lifiOnlyChains: [solanaChain],
+  // The Solana ecosystem flag covers its only chain
+  isLifiOnlyChainEnabled: () => true,
   hasGasPrice: false,
   // AppKit identifies Solana networks by their genesis hash
   isAppKitNetworkIdChainId: false,
