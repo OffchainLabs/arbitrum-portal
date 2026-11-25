@@ -2,7 +2,7 @@ import posthog from 'posthog-js';
 
 import { RouteType } from '../components/TransferPanel/hooks/useRouteStore';
 import { ChainId } from '../types/ChainId';
-import { type EcosystemConfig } from '../wallet/ecosystems';
+import { getLifiOnlyChains } from '../wallet/ecosystems';
 import { getEcosystemConfig, getNativeTokenAddress } from '../wallet/ecosystems/getEcosystemConfig';
 import type { WalletEcosystem } from '../wallet/types';
 import type { AccountType as WalletAccountType } from './AccountUtils';
@@ -11,7 +11,8 @@ import { isProductionEnvironment } from './CommonUtils';
 import { FastBridgeNames, SpecialTokenSymbol } from './fastBridges';
 
 type AccountType = 'EOA' | 'Delegated EOA' | 'Smart Contract';
-type NativeAssetType = EcosystemConfig['nativeAssetType'] | 'HYPE';
+/** Symbol of a chain's native currency, such as ETH, SOL or HYPE */
+type NativeAssetType = string;
 type AssetType = NativeAssetType | 'ERC-20';
 type TransferDirection = 'Deposit' | 'Withdrawal';
 type FastBridgeName = `${FastBridgeNames}`;
@@ -206,11 +207,11 @@ export function getAnalyticsAccountType(
 }
 
 export function getNativeAssetType(chainId: number): NativeAssetType {
-  // Elysium is an EVM chain, but its native currency is HYPE
-  if (chainId === ChainId.Elysium) {
-    return 'HYPE';
-  }
-  return getEcosystemConfig(chainId).nativeAssetType;
+  // A LiFi-only chain, such as Elysium, can have a native currency other than its ecosystem's
+  const lifiOnlyChain = getLifiOnlyChains({ includeDisabled: true }).find(
+    (chain) => chain.id === chainId,
+  );
+  return lifiOnlyChain?.nativeCurrency.symbol ?? getEcosystemConfig(chainId).nativeAssetType;
 }
 
 export function getLifiAssetType({
