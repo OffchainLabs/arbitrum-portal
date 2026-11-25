@@ -73,3 +73,8 @@ export function getLifiOnlyChains({ includeDisabled = false } = {}): Chain[] {
 export function isLifiOnlyChain(chainId: number): boolean {
   return getLifiOnlyChains({ includeDisabled: true }).some((chain) => chain.id === chainId);
 }
+
+/** Whether a transfer starts or ends on a LiFi-only chain, so it can only go through LiFi */
+export function isLifiOnlyTransfer(sourceChainId: number, destinationChainId: number): boolean {
+  return isLifiOnlyChain(sourceChainId) || isLifiOnlyChain(destinationChainId);
+}
