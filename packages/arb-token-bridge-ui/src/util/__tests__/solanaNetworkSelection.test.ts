@@ -54,7 +54,8 @@ describe.sequential('Solana network selection', () => {
         includeLifiEnabledChainPairs: true,
       }).sourceChainId,
     ).not.toBe(ChainId.Solana);
-    expect(getTxHistoryRoutes({ isTestnetMode: false })).not.toContainEqual(solanaRoute);
+    // Past Solana transfers stay in the history
+    expect(getTxHistoryRoutes({ isTestnetMode: false })).toContainEqual(solanaRoute);
   });
 
   it('offers the one-way Solana pairs while the flag is on', async () => {

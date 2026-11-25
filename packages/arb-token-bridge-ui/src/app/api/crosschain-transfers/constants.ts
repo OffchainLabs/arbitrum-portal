@@ -163,6 +163,15 @@ export const lifiDestinationChainIds: Record<number, number[]> = buildLifiDestin
   disabledChainIds,
 );
 
+/**
+ * Every LiFi route, including those from or to a chain whose flag is off. Transaction history reads
+ * it, so past transfers stay visible after a flag is turned off
+ */
+export const allLifiDestinationChainIds: Record<number, number[]> = buildLifiDestinationChainIds(
+  lifiChains,
+  new Set(),
+);
+
 export const allowedLifiSourceChainIds: number[] = Object.keys(lifiDestinationChainIds).map((id) =>
   Number(id),
 );
