@@ -149,26 +149,28 @@ describe('getLifiTokenRegistry', () => {
     );
   });
 
-  it('drops HYPE at the zero address and keeps unverified Elysium-only tokens', async () => {
+  it('drops HYPE at the zero address and lists only verified Elysium-only tokens', async () => {
+    const elysiumToken = (address: string, symbol: string) =>
+      buildLifiToken({ address, name: symbol, symbol, chainId: ChainId.Elysium });
     const hype = withVerificationStatus(
-      buildLifiToken({
-        address: '0x0000000000000000000000000000000000000000',
-        name: 'HYPE',
-        symbol: 'HYPE',
-        chainId: ChainId.Elysium,
-      }),
-      'unverified',
+      elysiumToken('0x0000000000000000000000000000000000000000', 'HYPE'),
+      'verified',
     );
     const kHype = withVerificationStatus(
-      buildLifiToken({
-        address: '0x248888D396A546A69A188f3Deb476964e581E9d0',
-        name: 'Kinetiq Staked HYPE',
-        symbol: 'kHYPE',
-        chainId: ChainId.Elysium,
-      }),
+      elysiumToken('0x248888D396A546A69A188f3Deb476964e581E9d0', 'kHYPE'),
+      'verified',
+    );
+    const unverified = withVerificationStatus(
+      elysiumToken('0x1111111111111111111111111111111111111111', 'UNVERIFIED'),
       'unverified',
     );
-    getTokens.mockResolvedValue({ tokens: { [ChainId.Elysium]: [hype, kHype] } });
+    const flagged = withVerificationStatus(
+      elysiumToken('0x2222222222222222222222222222222222222222', 'FLAGGED'),
+      'flagged',
+    );
+    getTokens.mockResolvedValue({
+      tokens: { [ChainId.Elysium]: [hype, kHype, unverified, flagged] },
+    });
 
     const registry = await getLifiTokenRegistry([ChainId.Elysium]);
 

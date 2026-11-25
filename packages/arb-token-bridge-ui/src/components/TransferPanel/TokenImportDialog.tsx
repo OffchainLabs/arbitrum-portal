@@ -129,7 +129,11 @@ export function TokenImportDialog({
           l2Address: sourceTokenAddress,
           lifiOnlyChainId: networks.sourceChain.id,
         };
-      } catch {
+      } catch (error) {
+        // On a LiFi-only source, the lookup below reads the same address on the same chain
+        if (isLifiOnlySource) {
+          throw error;
+        }
         // The URL may contain a parent-chain address while the source is the child chain.
         // Fall through to preserve canonical imports using that address.
       }
