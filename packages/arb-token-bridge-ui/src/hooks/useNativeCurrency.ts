@@ -8,7 +8,7 @@ import { ChainId } from '../types/ChainId';
 import { addressesEqual, normalizeAddress } from '../util/AddressUtils';
 import { CommonAddress } from '../util/CommonAddressUtils';
 import { isNetwork } from '../util/networks';
-import { isLifiOnlyChain } from '../wallet/ecosystems';
+import { isLifiOnlyChain, isLifiOnlyTransfer } from '../wallet/ecosystems';
 import { getNativeTokenAddress } from '../wallet/ecosystems/getEcosystemConfig';
 import { getWalletEcosystem } from '../wallet/getWalletEcosystem';
 import type { WalletEcosystem } from '../wallet/types';
@@ -143,8 +143,7 @@ function getTransferNativeCurrency(params: TransferNativeCurrencyParams): Transf
   // native currency
   const hasNativeCurrencyPerSide =
     getWalletEcosystem(sourceChainId) !== getWalletEcosystem(destinationChainId) ||
-    isLifiOnlyChain(sourceChainId) ||
-    isLifiOnlyChain(destinationChainId);
+    isLifiOnlyTransfer(sourceChainId, destinationChainId);
 
   if (!hasNativeCurrencyPerSide && addressesEqual(params.tokenAddress, constants.AddressZero)) {
     return {
