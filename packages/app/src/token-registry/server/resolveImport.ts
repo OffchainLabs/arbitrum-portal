@@ -187,8 +187,8 @@ async function resolveDeposit(
   }
 
   // The child contract is deployed on first deposit, so its metadata may not exist yet.
-  const childMetadata =
-    (await readErc20Metadata(bridge.childChainId, childAddress)) ?? parentMetadata;
+  const deployedChildMetadata = await readErc20Metadata(bridge.childChainId, childAddress);
+  const childMetadata = deployedChildMetadata ?? parentMetadata;
 
   const parentToken = normalizeToken({
     chainId: bridge.parentChainId,
@@ -201,10 +201,13 @@ async function resolveDeposit(
     ...childMetadata,
   });
 
-  return buildCanonicalImportAvailability({
-    sourceToken: parentToken,
-    destinationToken: childToken,
-  });
+  return {
+    ...buildCanonicalImportAvailability({
+      sourceToken: parentToken,
+      destinationToken: childToken,
+    }),
+    ...(deployedChildMetadata ? {} : { isDestinationUndeployed: true as const }),
+  };
 }
 
 async function resolveWithdrawal(

@@ -1,4 +1,6 @@
 import { CommonAddress } from '@/bridge/util/CommonAddressUtils';
+import { NOVA_MAX_ETH_DEPOSIT_AMOUNT } from '@/bridge/util/NovaUtils';
+import { isStablecoin } from '@/bridge/util/RobinhoodStablecoinUtils';
 
 import { Address, ChainPair, NATIVE_TOKEN_ADDRESS, Token, pairKey, toTokenId } from './types';
 
@@ -15,7 +17,9 @@ function addr(value: string): Address {
 export const ChainIds = {
   Ethereum: 1,
   ArbitrumOne: 42161,
+  ArbitrumNova: 42170,
   Robinhood: 4663,
+  Base: 8453,
 } as const;
 
 export const chainNames: Record<number, string> = {
@@ -103,6 +107,14 @@ export const blockedLifiSourceRoutes: Record<string, Address[]> = {
   ],
 };
 
+// The pairs that move only the native token, up to maxAmount, in the native token's units.
+export const nativeOnlyPairs: Record<string, { maxAmount: string }> = {
+  // Nova is in a minimized state. A deposit only adds the gas a withdrawal needs.
+  [pairKey({ sourceChainId: ChainIds.Ethereum, destinationChainId: ChainIds.ArbitrumNova })]: {
+    maxAmount: String(NOVA_MAX_ETH_DEPOSIT_AMOUNT),
+  },
+};
+
 // Every canonical deposit can batch. This only lists the exceptions.
 export const batchDepositExcludedSourceTokens: Record<string, Address[]> = {
   // The current bridge never batches Ethereum USDC.
@@ -136,7 +148,19 @@ export function getDefaultDestinationOverride(
   pair: ChainPair,
   sourceTokenAddress: Address,
 ): Address | undefined {
-  return defaultDestinationOverrides[pairKey(pair)]?.[sourceTokenAddress];
+  const override = defaultDestinationOverrides[pairKey(pair)]?.[sourceTokenAddress];
+  if (override) {
+    return override;
+  }
+  // USDG is Robinhood's stablecoin, so the other stablecoins default to it there. Master suggests
+  // it for the same stablecoins. The user can still pick another token.
+  if (
+    pair.destinationChainId === ChainIds.Robinhood &&
+    isStablecoin(sourceTokenAddress, pair.sourceChainId)
+  ) {
+    return USDG_ROBINHOOD;
+  }
+  return undefined;
 }
 
 const excludedTokenIds = new Set<string>([
