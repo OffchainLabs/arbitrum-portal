@@ -138,7 +138,7 @@
           "symbol": "SX",
           "logoUrl": "/images/sxTokenLogo.png"
         },
-        "fastWithdrawalTime": 43200000,
+        "fastWithdrawalTime": 259200000,
         "assertionIntervalSeconds": 900
       }
     },
