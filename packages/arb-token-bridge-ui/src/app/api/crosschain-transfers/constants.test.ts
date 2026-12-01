@@ -126,14 +126,18 @@ describe('buildLifiDestinationChainIds', () => {
 
 describe('getDisabledLifiChainIds', () => {
   const lifiChain = { destinationChainIds: [ChainId.ArbitrumOne], allowsUnmatchedTokens: false };
-  const ecosystemConfigs = ({ solana = true } = {}) => ({
+  const ecosystemConfigs = ({ solana = true, elysium = true } = {}) => ({
     evm: {
       isEnabled: () => true,
-      chains: [{ id: ChainId.Ethereum }],
+      chains: [{ id: ChainId.Ethereum }, { id: ChainId.Elysium }],
+      lifiOnlyChains: [{ id: ChainId.Elysium }],
+      isLifiOnlyChainEnabled: (chainId: number) => chainId !== ChainId.Elysium || elysium,
     },
     solana: {
       isEnabled: () => solana,
       chains: [{ id: ChainId.Solana }],
+      lifiOnlyChains: [{ id: ChainId.Solana }],
+      isLifiOnlyChainEnabled: () => true,
     },
   });
   // A LiFi chain that its ecosystem's `chains` forgot to list
@@ -142,6 +146,12 @@ describe('getDisabledLifiChainIds', () => {
   it("disables a disabled ecosystem's chains and LiFi chains", () => {
     expect(getDisabledLifiChainIds(ecosystemConfigs({ solana: false }), nonEvmChains)).toEqual(
       new Set([ChainId.Solana, 1234]),
+    );
+  });
+
+  it('disables a LiFi-only chain whose own flag is off in an enabled ecosystem', () => {
+    expect(getDisabledLifiChainIds(ecosystemConfigs({ elysium: false }), nonEvmChains)).toEqual(
+      new Set([ChainId.Elysium]),
     );
   });
 
