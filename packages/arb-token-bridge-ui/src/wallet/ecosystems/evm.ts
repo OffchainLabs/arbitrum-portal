@@ -69,9 +69,7 @@ export const evmEcosystem: EcosystemConfig = {
   },
   nativeTokenAddress: zeroAddress,
   nativeCurrencyReserve: 0n,
-  // 0.001 of the native currency, read before a quote on routes from or to a LiFi-only chain. LiFi
-  // quotes about 0.0003 HYPE of gas for an Elysium transfer
-  gasBufferBeforeQuote: 1_000_000_000_000_000n,
+  gasBufferBeforeQuote: 0n,
   lifiOnlyChains: [elysium],
   isLifiOnlyChainEnabled: (chainId) => chainId !== ChainId.Elysium || isElysiumEnabled(),
   hasGasPrice: true,
