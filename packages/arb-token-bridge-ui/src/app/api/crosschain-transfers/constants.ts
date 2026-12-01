@@ -1,7 +1,7 @@
 import { ChainId } from '../../../types/ChainId';
 import { addressesEqual } from '../../../util/AddressEquality';
 import { CommonAddress } from '../../../util/CommonAddressUtils';
-import { type EcosystemConfig, ecosystems, getLifiOnlyChains } from '../../../wallet/ecosystems';
+import { type EcosystemConfig, ecosystems } from '../../../wallet/ecosystems';
 import type { WalletEcosystem } from '../../../wallet/types';
 
 type NonEvmEcosystem = Exclude<WalletEcosystem, 'evm'>;
@@ -97,12 +97,14 @@ const lifiChains: Record<number, LifiChainConfig> = Object.assign(
  * Chains with no LiFi routes:
  * - the chains of a disabled ecosystem, such as Solana while its flag is off. Its LiFi chains count
  *   too, so a chain missing from its `chains` is also disabled
+ * - LiFi-only chains whose own flag is off, such as Elysium
  */
 export function getDisabledLifiChainIds(
   ecosystemConfigs: Record<
     WalletEcosystem,
-    Pick<EcosystemConfig, 'isEnabled'> & {
+    Pick<EcosystemConfig, 'isEnabled' | 'isLifiOnlyChainEnabled'> & {
       chains: readonly { id: number }[];
+      lifiOnlyChains: readonly { id: number }[];
     }
   >,
   nonEvmChains: Record<NonEvmEcosystem, Record<number, LifiChainConfig>>,
@@ -116,19 +118,14 @@ export function getDisabledLifiChainIds(
           ...(ecosystem === 'evm' ? [] : Object.keys(nonEvmChains[ecosystem]).map(Number)),
         ];
       }
-      return [];
+      return config.lifiOnlyChains
+        .filter((chain) => !config.isLifiOnlyChainEnabled(chain.id))
+        .map((chain) => chain.id);
     }),
   );
 }
 
-// LiFi-only chains whose flag is off, such as Elysium, have no LiFi routes either
-const enabledLifiOnlyChainIds = new Set(getLifiOnlyChains().map((chain) => chain.id));
-const disabledChainIds = new Set([
-  ...getDisabledLifiChainIds(ecosystems, nonEvmLifiChains),
-  ...getLifiOnlyChains({ includeDisabled: true })
-    .map((chain) => chain.id)
-    .filter((chainId) => !enabledLifiOnlyChainIds.has(chainId)),
-]);
+const disabledChainIds = getDisabledLifiChainIds(ecosystems, nonEvmLifiChains);
 
 /** Merges each chain's destinations and sources into one list of destinations per source chain */
 export function buildLifiDestinationChainIds(
