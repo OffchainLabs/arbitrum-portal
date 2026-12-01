@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchLatestIndexedBlockNumber } from '../SubgraphUtils';
+import { fetchLatestIndexedBlockNumber } from '../IndexerUtils';
 import { isChildChainIndexed } from '../txHistory/sources';
 
 vi.mock('../txHistory/sources', () => ({

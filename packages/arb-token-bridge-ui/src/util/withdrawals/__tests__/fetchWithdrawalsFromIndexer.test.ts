@@ -1,7 +1,7 @@
-// Covers both ETH and Token withdrawals from subgraph
+// Covers both ETH and Token withdrawals from the indexer
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchWithdrawalsFromSubgraph } from '../fetchWithdrawalsFromSubgraph';
+import { fetchWithdrawalsFromIndexer } from '../fetchWithdrawalsFromIndexer';
 import {
   getQueryCoveringClassicAndNitroWithResults,
   getQueryCoveringClassicOnlyWithResults,
@@ -20,16 +20,16 @@ function stubResponse(l2TxHashes: string[]) {
   return fetchMock;
 }
 
-describe.sequential('fetchTokenWithdrawalsFromSubgraph', () => {
+describe.sequential('fetchTokenWithdrawalsFromIndexer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('fetches no withdrawals from subgraph pre-nitro', async () => {
+  it('fetches no withdrawals from the indexer pre-nitro', async () => {
     const fetchMock = stubResponse([]);
     const query = getQueryCoveringClassicOnlyWithoutResults();
 
-    const result = await fetchWithdrawalsFromSubgraph(query);
+    const result = await fetchWithdrawalsFromIndexer(query);
 
     expect(result).toHaveLength(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -45,13 +45,13 @@ describe.sequential('fetchTokenWithdrawalsFromSubgraph', () => {
     );
   });
 
-  it('fetches some withdrawals from subgraph pre-nitro', async () => {
+  it('fetches some withdrawals from the indexer pre-nitro', async () => {
     stubResponse([
       '0x4142fe27aa74108010135eac0c2d10bc518a1c683d7f7d3f90fa00fe383bcb25',
       '0x98c3c3bf97f177e80ac5a5adb154208e5ad43120455e624fff917a7546273800',
     ]);
 
-    const result = await fetchWithdrawalsFromSubgraph(getQueryCoveringClassicOnlyWithResults());
+    const result = await fetchWithdrawalsFromIndexer(getQueryCoveringClassicOnlyWithResults());
 
     expect(result).toHaveLength(2);
     expect(result).toEqual(
@@ -66,7 +66,7 @@ describe.sequential('fetchTokenWithdrawalsFromSubgraph', () => {
     );
   });
 
-  it('fetches some withdrawals from subgraph pre-nitro and post-nitro', async () => {
+  it('fetches some withdrawals from the indexer pre-nitro and post-nitro', async () => {
     stubResponse([
       '0x42d860059e8f9ec897348590fc34ad48ca0daba965071a6348f2ddc9dd2132d3',
       '0x7eba6d30f86f39917959c55604f661f429142139473e9eaec332d65c507cb215',
@@ -74,7 +74,7 @@ describe.sequential('fetchTokenWithdrawalsFromSubgraph', () => {
       '0xbd809fa3ad466a5a88628f3f0f9fc92df4ab9d9b1bd6b3861cd87cb464a9a7c3',
     ]);
 
-    const result = await fetchWithdrawalsFromSubgraph(getQueryCoveringClassicAndNitroWithResults());
+    const result = await fetchWithdrawalsFromIndexer(getQueryCoveringClassicAndNitroWithResults());
 
     expect(result).toHaveLength(4);
     expect(result).toEqual(
