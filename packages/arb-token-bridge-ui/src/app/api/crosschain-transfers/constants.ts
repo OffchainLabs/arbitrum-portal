@@ -76,24 +76,30 @@ const lifiChains: Record<number, LifiChainConfig> = Object.assign(
 );
 
 /**
- * Chains of a disabled ecosystem, such as Solana while its flag is off, which have no LiFi routes.
- * Reads the ecosystem's LiFi chains too, so a chain missing from its `chains` is also disabled
+ * Chains with no LiFi routes:
+ * - the chains of a disabled ecosystem, such as Solana while its flag is off. Its LiFi chains count
+ *   too, so a chain missing from its `chains` is also disabled
  */
 export function getDisabledLifiChainIds(
   ecosystemConfigs: Record<
     WalletEcosystem,
-    Pick<EcosystemConfig, 'isEnabled'> & { chains: readonly { id: number }[] }
+    Pick<EcosystemConfig, 'isEnabled'> & {
+      chains: readonly { id: number }[];
+    }
   >,
   nonEvmChains: Record<NonEvmEcosystem, Record<number, LifiChainConfig>>,
 ): Set<number> {
-  const disabledEcosystems = (Object.keys(ecosystemConfigs) as WalletEcosystem[]).filter(
-    (ecosystem) => !ecosystemConfigs[ecosystem].isEnabled(),
-  );
   return new Set(
-    disabledEcosystems.flatMap((ecosystem) => [
-      ...ecosystemConfigs[ecosystem].chains.map((chain) => chain.id),
-      ...(ecosystem === 'evm' ? [] : Object.keys(nonEvmChains[ecosystem]).map(Number)),
-    ]),
+    (Object.keys(ecosystemConfigs) as WalletEcosystem[]).flatMap((ecosystem) => {
+      const config = ecosystemConfigs[ecosystem];
+      if (!config.isEnabled()) {
+        return [
+          ...config.chains.map((chain) => chain.id),
+          ...(ecosystem === 'evm' ? [] : Object.keys(nonEvmChains[ecosystem]).map(Number)),
+        ];
+      }
+      return [];
+    }),
   );
 }
 

@@ -99,21 +99,27 @@ describe('buildLifiDestinationChainIds', () => {
 
 describe('getDisabledLifiChainIds', () => {
   const lifiChain = { destinationChainIds: [ChainId.ArbitrumOne], allowsUnmatchedTokens: false };
-  const ecosystemConfigs = (isSolanaEnabled: boolean) => ({
-    evm: { isEnabled: () => true, chains: [{ id: ChainId.Ethereum }] },
-    solana: { isEnabled: () => isSolanaEnabled, chains: [{ id: ChainId.Solana }] },
+  const ecosystemConfigs = ({ solana = true } = {}) => ({
+    evm: {
+      isEnabled: () => true,
+      chains: [{ id: ChainId.Ethereum }],
+    },
+    solana: {
+      isEnabled: () => solana,
+      chains: [{ id: ChainId.Solana }],
+    },
   });
   // A LiFi chain that its ecosystem's `chains` forgot to list
   const nonEvmChains = { solana: { [ChainId.Solana]: lifiChain, 1234: lifiChain } };
 
   it("disables a disabled ecosystem's chains and LiFi chains", () => {
-    expect(getDisabledLifiChainIds(ecosystemConfigs(false), nonEvmChains)).toEqual(
+    expect(getDisabledLifiChainIds(ecosystemConfigs({ solana: false }), nonEvmChains)).toEqual(
       new Set([ChainId.Solana, 1234]),
     );
   });
 
-  it('disables nothing while every ecosystem is enabled', () => {
-    expect(getDisabledLifiChainIds(ecosystemConfigs(true), nonEvmChains)).toEqual(new Set());
+  it('disables nothing while every flag is on', () => {
+    expect(getDisabledLifiChainIds(ecosystemConfigs(), nonEvmChains)).toEqual(new Set());
   });
 });
 
