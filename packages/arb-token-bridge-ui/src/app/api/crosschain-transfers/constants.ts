@@ -1,7 +1,7 @@
 import { ChainId } from '../../../types/ChainId';
 import { addressesEqual } from '../../../util/AddressEquality';
 import { CommonAddress } from '../../../util/CommonAddressUtils';
-import { ecosystems } from '../../../wallet/ecosystems';
+import { type EcosystemConfig, ecosystems } from '../../../wallet/ecosystems';
 import type { WalletEcosystem } from '../../../wallet/types';
 
 type NonEvmEcosystem = Exclude<WalletEcosystem, 'evm'>;
@@ -75,12 +75,29 @@ const lifiChains: Record<number, LifiChainConfig> = Object.assign(
   ...Object.values(nonEvmLifiChains),
 );
 
-// Chains of a disabled ecosystem, such as Solana while its flag is off, have no LiFi routes
-const disabledChainIds = new Set(
-  Object.values(ecosystems)
-    .filter((ecosystem) => !ecosystem.isEnabled())
-    .flatMap((ecosystem) => ecosystem.chains.map((chain) => chain.id)),
-);
+/**
+ * Chains of a disabled ecosystem, such as Solana while its flag is off, which have no LiFi routes.
+ * Reads the ecosystem's LiFi chains too, so a chain missing from its `chains` is also disabled
+ */
+export function getDisabledLifiChainIds(
+  ecosystemConfigs: Record<
+    WalletEcosystem,
+    Pick<EcosystemConfig, 'isEnabled'> & { chains: readonly { id: number }[] }
+  >,
+  nonEvmChains: Record<NonEvmEcosystem, Record<number, LifiChainConfig>>,
+): Set<number> {
+  const disabledEcosystems = (Object.keys(ecosystemConfigs) as WalletEcosystem[]).filter(
+    (ecosystem) => !ecosystemConfigs[ecosystem].isEnabled(),
+  );
+  return new Set(
+    disabledEcosystems.flatMap((ecosystem) => [
+      ...ecosystemConfigs[ecosystem].chains.map((chain) => chain.id),
+      ...(ecosystem === 'evm' ? [] : Object.keys(nonEvmChains[ecosystem]).map(Number)),
+    ]),
+  );
+}
+
+const disabledChainIds = getDisabledLifiChainIds(ecosystems, nonEvmLifiChains);
 
 /** Merges each chain's destinations and sources into one list of destinations per source chain */
 export function buildLifiDestinationChainIds(

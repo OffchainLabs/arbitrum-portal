@@ -5,6 +5,7 @@ import { CommonAddress } from '../../../util/CommonAddressUtils';
 import {
   allowsUnmatchedLifiTokens,
   buildLifiDestinationChainIds,
+  getDisabledLifiChainIds,
   isUnmatchedLifiTokenAllowed,
   lifiDestinationChainIds,
 } from './constants';
@@ -93,6 +94,26 @@ describe('buildLifiDestinationChainIds', () => {
       [ChainId.ArbitrumOne]: [newChainId],
       [newChainId]: [ChainId.ArbitrumOne],
     });
+  });
+});
+
+describe('getDisabledLifiChainIds', () => {
+  const lifiChain = { destinationChainIds: [ChainId.ArbitrumOne], allowsUnmatchedTokens: false };
+  const ecosystemConfigs = (isSolanaEnabled: boolean) => ({
+    evm: { isEnabled: () => true, chains: [{ id: ChainId.Ethereum }] },
+    solana: { isEnabled: () => isSolanaEnabled, chains: [{ id: ChainId.Solana }] },
+  });
+  // A LiFi chain that its ecosystem's `chains` forgot to list
+  const nonEvmChains = { solana: { [ChainId.Solana]: lifiChain, 1234: lifiChain } };
+
+  it("disables a disabled ecosystem's chains and LiFi chains", () => {
+    expect(getDisabledLifiChainIds(ecosystemConfigs(false), nonEvmChains)).toEqual(
+      new Set([ChainId.Solana, 1234]),
+    );
+  });
+
+  it('disables nothing while every ecosystem is enabled', () => {
+    expect(getDisabledLifiChainIds(ecosystemConfigs(true), nonEvmChains)).toEqual(new Set());
   });
 });
 
