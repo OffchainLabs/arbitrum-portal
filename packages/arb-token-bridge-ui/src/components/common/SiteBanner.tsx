@@ -81,7 +81,7 @@ const SiteBannerArbiscanIncident = ({ type }: { type: 'arbitrum-one' | 'arbitrum
 
 function isComponentArbiscanOne({ name }: { name: string }) {
   const componentNameLowercased = name.toLowerCase();
-  return componentNameLowercased === 'arb1 - arbiscan';
+  return componentNameLowercased.startsWith('arb1 - arbiscan');
 }
 
 function isComponentArbiscanNova({ name }: { name: string }) {
