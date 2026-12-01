@@ -1,5 +1,5 @@
 import { ChainId } from '../types/ChainId';
-import { isLifiOnlyChain } from '../wallet/ecosystems';
+import { isLifiOnlyTransfer } from '../wallet/ecosystems';
 import { isDepositMode } from './isDepositMode';
 
 /**
@@ -31,9 +31,10 @@ export function getNetworksRelationship({
     };
   }
 
-  // LiFi-only chains, such as Solana, only send LiFi deposits. Treat the source as the parent side of
-  // the relationship so shared UI and history code keep the transfer direction consistent.
-  if (isLifiOnlyChain(sourceChainId)) {
+  // LiFi-only chains, such as Solana, have no parent or child chain. Treat every transfer
+  // from or to one as a LiFi deposit from the source, so shared UI and history code keep the transfer
+  // direction consistent.
+  if (isLifiOnlyTransfer(sourceChainId, destinationChainId)) {
     return {
       parentChainId: sourceChainId,
       childChainId: destinationChainId,

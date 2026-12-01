@@ -11,8 +11,8 @@ import { useNetworksRelationship } from '../../../hooks/useNetworksRelationship'
 import { useSelectedToken } from '../../../hooks/useSelectedToken';
 import { addressesEqual } from '../../../util/AddressUtils';
 import { NOVA_MAX_ETH_DEPOSIT_AMOUNT, isNovaDestination } from '../../../util/NovaUtils';
-import { isLifiOnlyChain } from '../../../wallet/ecosystems';
 import { getEcosystemConfig } from '../../../wallet/ecosystems/getEcosystemConfig';
+import { getWalletEcosystem } from '../../../wallet/getWalletEcosystem';
 import { getSelectedRouteContext, useRouteStore } from '../hooks/useRouteStore';
 import { useNativeCurrencyBalances } from './useNativeCurrencyBalances';
 
@@ -84,8 +84,9 @@ export function useMaxAmount() {
       });
     }
 
-    // LiFi-only chains, such as Solana, have no gas estimate until a route is quoted
-    if (isLifiOnlyChain(networks.sourceChain.id)) {
+    // Non-EVM chains, such as Solana, have no gas estimate until a route is quoted. EVM chains,
+    // LiFi-only ones included, use the gas estimate below
+    if (getWalletEcosystem(networks.sourceChain.id) !== 'evm') {
       const { gasBufferBeforeQuote } = getEcosystemConfig(networks.sourceChain.id);
       const maxAmount = subtractReserve(nativeCurrencySourceBalance, networks.sourceChain.id).sub(
         BigNumber.from(gasBufferBeforeQuote),

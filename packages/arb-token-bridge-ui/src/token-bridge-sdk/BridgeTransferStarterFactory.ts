@@ -1,5 +1,5 @@
 import type { LifiCrosschainTransfersRoute } from '../app/api/crosschain-transfers/lifi';
-import { isLifiOnlyChain } from '../wallet/ecosystems';
+import { isLifiOnlyTransfer } from '../wallet/ecosystems';
 import {
   BridgeTransferStarter,
   BridgeTransferStarterPropsWithChainIds,
@@ -51,8 +51,8 @@ export class BridgeTransferStarterFactory {
     }
 
     // A LiFi-only chain has no canonical bridge to fall back to
-    if (isLifiOnlyChain(props.sourceChainId)) {
-      throw new Error('A LiFi quote is required to transfer from this chain.');
+    if (isLifiOnlyTransfer(props.sourceChainId, props.destinationChainId)) {
+      throw new Error('A LiFi quote is required to transfer between these chains.');
     }
 
     const sourceChainProvider = getProviderForChainId(props.sourceChainId);
