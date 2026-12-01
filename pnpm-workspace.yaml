@@ -64,6 +64,7 @@ overrides:
   'test-exclude>glob': 10.5.0
   'ws@>=8.0.0 <8.21.0': 8.21.0
   'ws@>=7.0.0 <7.5.11': 7.5.11
+  'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
   'zod@>=4.0.0 <4.6.6': 4.6.7
   # satori pins fflate 0.7.3 exactly (GHSA-px8p). 0.7.5 is the patch release of the same minor.
   'satori>fflate': 0.7.5
