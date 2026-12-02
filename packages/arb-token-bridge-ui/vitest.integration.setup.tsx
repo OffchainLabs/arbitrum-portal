@@ -20,9 +20,6 @@ vi.mock('next/navigation', async (importActual) => ({
   usePathname: vi.fn().mockReturnValue('/bridge'),
 }));
 
-// Keep the real List: like the app, it renders only the rows in view. Rendering every row made
-// panels with the full Ethereum/Arbitrum One token lists (1000+ rows) slow enough to time out.
-// AutoSizer reads its size from the DOM, which happy-dom doesn't lay out, so it gets a fixed size.
 vi.mock('react-virtualized', async (importActual) => ({
   ...(await importActual<typeof import('react-virtualized')>()),
   AutoSizer: ({
