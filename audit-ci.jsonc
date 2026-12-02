@@ -67,23 +67,6 @@
     "GHSA-vcc3-ghjq-m6fr|*>@synthetixio/synpress>*>query-string>decode-uri-component",
     "GHSA-qr28-fpjm-wq7f|*>@synthetixio/synpress>*>query-string>decode-uri-component",
     //
-    // https://github.com/advisories/GHSA-g3hv-75wg-m249
-    // minimatch denial of service via globparts amplification
-    // Reason to ignore: Only 11.0.1 is patched, a major bump none of the parents allow (they depend on ^3, ^9
-    // and ^10). Every copy runs in dev tooling (ESLint, typescript-eslint, glob for test coverage) and only
-    // matches patterns from our own config, never user input.
-    // from: eslint>minimatch (3.1.5, also @eslint/*, eslint-plugin-import, eslint-plugin-jsx-a11y, eslint-plugin-react)
-    // from: test-exclude>glob>minimatch (9.0.7)
-    // from: @typescript-eslint/typescript-estree>minimatch (10.2.5)
-    "GHSA-g3hv-75wg-m249",
-    //
-    // https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
-    // glob keeps walking the filesystem after an AbortSignal cancels the walk
-    // Reason to ignore: Only 14.0.2 is patched, a major bump test-exclude doesn't allow (it depends on ^10).
-    // It never passes an AbortSignal to glob, so the cancellation this advisory bypasses never happens.
-    // from: test-exclude>glob
-    "GHSA-3g3m-2fjr-6pw4",
-    //
     // https://github.com/advisories/GHSA-fc5q-39xc-vjpf
     // picomatch ReDoS through single-branch repeated extglobs
     // Reason to ignore: No patched version published (the advisory covers <=4.0.7, the latest release).
