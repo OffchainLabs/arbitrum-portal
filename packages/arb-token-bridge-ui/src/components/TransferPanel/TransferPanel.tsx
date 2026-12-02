@@ -296,7 +296,7 @@ export function TransferPanel() {
       return true;
     }
 
-    if (selectedToken?.isL2Native) {
+    if (isTokenNativeUSDC(tokenFromSearchParams)) {
       return true;
     }
 
@@ -323,14 +323,7 @@ export function TransferPanel() {
       typeof tokensFromLists[tokenFromSearchParams] !== 'undefined' ||
       typeof tokensFromUser[tokenFromSearchParams] !== 'undefined'
     );
-  }, [
-    bridgeTokens,
-    isLoadingTokenLists,
-    selectedToken?.isL2Native,
-    tokenFromSearchParams,
-    tokensFromLists,
-    tokensFromUser,
-  ]);
+  }, [bridgeTokens, isLoadingTokenLists, tokenFromSearchParams, tokensFromLists, tokensFromUser]);
 
   const shouldShowTokenImportDialog =
     isTokenAlreadyImported === false && typeof tokenFromSearchParams !== 'undefined';
