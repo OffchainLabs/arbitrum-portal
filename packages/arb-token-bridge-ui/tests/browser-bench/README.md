@@ -39,9 +39,10 @@ BENCH_BUILD=profiling pnpm --filter arb-token-bridge-ui bench:browser
 To compare two revisions, build each in its own checkout, start them on two ports and set
 `BENCH_TARGETS=pr=http://localhost:3000,master=http://localhost:3001`. The report compares the
 targets named `pr` and `master`. CI does this in `.github/workflows/browser-bench.yml`, with
-`.github/browser-bench/serve.sh`, on PRs that change `packages/`. Three runners share the work:
-production rounds 1 to 5 and 6 to 10, and the profiling build. Each one builds master and the PR
-and measures them alternately, so they're always compared on the same machine.
+`.github/browser-bench/serve.sh`, on PRs to master that change `packages/`, the benchmark's CI
+files or the dependencies. Three runners share the work: production rounds 1 to 5 and 6 to 10,
+and the profiling build. Each one builds master and the PR and measures them alternately, so
+they're always compared on the same machine.
 
 Settings, all optional:
 
