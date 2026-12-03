@@ -13,18 +13,6 @@ import type { EcosystemConfig } from '.';
 import { ChainId } from '../../types/ChainId';
 import { loadEnvironmentVariableWithFallback } from '../../util';
 
-// `as const` keeps each chain id literal, so `defaultRpcUrls` must list every one of them
-export const evmChains = [
-  mainnet,
-  sepolia,
-  arbitrum,
-  arbitrumNova,
-  arbitrumSepolia,
-  base,
-  baseSepolia,
-] as const;
-export type CoreEvmChainId = (typeof evmChains)[number]['id'];
-
 // Elysium stays hidden, with no routes and no network entry, until this flag is on
 export const isElysiumEnabled = () =>
   process.env.NEXT_PUBLIC_FEATURE_FLAG_ELYSIUM_ENABLED === 'true';
@@ -54,6 +42,19 @@ export const elysium = defineChain({
   },
 });
 
+// `as const` keeps each chain id literal, so `defaultRpcUrls` must list every one of them
+export const evmChains = [
+  mainnet,
+  sepolia,
+  arbitrum,
+  arbitrumNova,
+  arbitrumSepolia,
+  base,
+  baseSepolia,
+  elysium,
+] as const;
+export type CoreEvmChainId = (typeof evmChains)[number]['id'];
+
 export const evmEcosystem: EcosystemConfig = {
   isEnabled: () => true,
   name: 'EVM',
@@ -76,7 +77,7 @@ export const evmEcosystem: EcosystemConfig = {
   isAppKitNetworkIdChainId: true,
   hasTokenApprovals: true,
   explorerAccountPath: 'address',
-  chains: [...evmChains, elysium],
+  chains: evmChains,
   nativeAssetType: 'ETH',
   namespace: 'eip155',
 };

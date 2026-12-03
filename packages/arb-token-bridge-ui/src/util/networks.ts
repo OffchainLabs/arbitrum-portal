@@ -298,7 +298,7 @@ const defaultRpcUrls = {
   }),
   // LiFi-only EVM chain, read from `NEXT_PUBLIC_RPC_URL_ELYSIUM` or its public RPC
   [ChainId.Elysium]: elysium.rpcUrls.default.http[0],
-} satisfies Record<CoreEvmChainId | ChainId.Elysium, string>;
+} satisfies Record<CoreEvmChainId, string>;
 
 export const rpcURLs: { [chainId: number]: string } =
   !isProductionEnvironment || isE2eTestingEnvironment

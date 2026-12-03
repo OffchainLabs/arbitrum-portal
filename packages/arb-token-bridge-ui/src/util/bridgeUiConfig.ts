@@ -123,8 +123,7 @@ export function getBridgeUiConfigForChain(chainId: number): BridgeUiConfig {
         nativeTokenData: {
           name: 'HYPE',
           symbol: 'HYPE',
-          logoUrl:
-            'https://static.debank.com/image/hyper_token/logo_url/hyper/0b3e288cfe418e9ce69eef4c96374583.png',
+          logoUrl: '/images/HypeLogo.png',
         },
       };
     case ChainId.BaseSepolia:
