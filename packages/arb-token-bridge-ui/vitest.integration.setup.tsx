@@ -20,35 +20,13 @@ vi.mock('next/navigation', async (importActual) => ({
   usePathname: vi.fn().mockReturnValue('/bridge'),
 }));
 
-vi.mock('react-virtualized', () => ({
+vi.mock('react-virtualized', async (importActual) => ({
+  ...(await importActual<typeof import('react-virtualized')>()),
   AutoSizer: ({
     children,
   }: {
     children: (props: { width: number; height: number }) => React.ReactElement;
   }) => children({ width: 500, height: 700 }),
-  List: React.forwardRef(function MockList(
-    {
-      rowCount,
-      rowRenderer,
-    }: {
-      rowCount: number;
-      rowRenderer: (props: {
-        index: number;
-        key: number;
-        style: React.CSSProperties;
-      }) => React.ReactElement | null;
-    },
-    _ref: React.ForwardedRef<unknown>,
-  ) {
-    void _ref;
-    return (
-      <div>
-        {Array.from({ length: rowCount }).map((_, index) => (
-          <div key={index}>{rowRenderer({ index, key: index, style: {} })}</div>
-        ))}
-      </div>
-    );
-  }),
 }));
 
 const pendingTokenListFetches = vi.hoisted(() => new Set<Promise<void>>());
