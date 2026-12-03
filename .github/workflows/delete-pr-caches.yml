@@ -1,12 +1,13 @@
 # A closed PR's caches can't be restored by any other ref, but they count toward the repo's 10GB
 # cache limit until they go unused for 7 days. Deleting them on close frees that space for the
 # open PRs.
-# pull_request_target gives the token write access on PRs from forks too. This workflow never
-# checks out the PR's code.
+# GitHub blocks pull_request_target in public repos by default, so this uses pull_request. On PRs
+# from forks the token is read-only and can't delete caches, so the job skips them and their
+# caches expire after 7 days.
 name: Delete PR caches
 
 on:
-  pull_request_target:
+  pull_request:
     types:
       - closed
 
@@ -16,6 +17,7 @@ permissions:
 jobs:
   delete-pr-caches:
     name: Delete PR caches
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Delete PR caches
