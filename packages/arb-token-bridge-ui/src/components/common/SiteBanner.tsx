@@ -7,18 +7,7 @@ import { ArbitrumStatusResponse } from '@/bridge/app/api/status';
 import { NOVA_EXPLORER_URL } from '@/portal/common/constants';
 
 import { getAPIBaseUrl } from '../../util';
-import { ecosystems } from '../../wallet/ecosystems';
 import { ExternalLink } from './ExternalLink';
-
-const SiteBannerSolanaLaunch = () => {
-  return (
-    <div className="bg-gradientCelebration px-4 py-[8px] text-center text-sm font-normal text-white">
-      <div className="w-full">
-        <p>Bridging from Solana is now live</p>
-      </div>
-    </div>
-  );
-};
 
 const SiteBannerNovaArbiscan = () => {
   return (
@@ -151,9 +140,7 @@ export function useSiteBannerVisible(): boolean {
   const showArbiscanOneIncidentBanner = getShowArbiscanOneIncidentBanner(arbitrumStatus);
   const showArbiscanNovaIncidentBanner = getShowArbiscanNovaIncidentBanner(arbitrumStatus);
 
-  return (
-    showArbiscanOneIncidentBanner || showArbiscanNovaIncidentBanner || ecosystems.solana.isEnabled()
-  );
+  return showArbiscanOneIncidentBanner || showArbiscanNovaIncidentBanner;
 }
 
 export const SiteBanner = ({
@@ -176,10 +163,6 @@ export const SiteBanner = ({
 
   if (showArbiscanNovaIncidentBanner) {
     return <SiteBannerNovaArbiscan />;
-  }
-
-  if (ecosystems.solana.isEnabled()) {
-    return <SiteBannerSolanaLaunch />;
   }
 
   if (!showInfoBanner) {
