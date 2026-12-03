@@ -2,7 +2,6 @@ name: Browser Benchmark
 
 permissions:
   contents: read
-  pull-requests: write
 
 on:
   pull_request:
@@ -11,10 +10,16 @@ on:
       - opened
       - reopened
       - synchronize
-      - ready_for_review
-    # The app and the benchmark live in packages
+    # The app and the benchmark live in packages. The other paths change how it runs or what it
+    # installs.
     paths:
       - 'packages/**'
+      - '.github/workflows/browser-bench.yml'
+      - '.github/browser-bench/**'
+      - '.github/actions/install-chrome/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -43,7 +48,7 @@ jobs:
   # measurements, invalid builds and collection errors fail the job.
   browser-bench:
     name: Benchmark ${{ matrix.build }} build (${{ matrix.shard }})
-    if: github.event.pull_request.draft == false
+    if: github.base_ref == 'master'
     runs-on: ubuntu-4
     timeout-minutes: 30
     strategy:
@@ -67,13 +72,13 @@ jobs:
       BENCH_REVISIONS: pr=${{ github.sha }},master=${{ github.event.pull_request.base.sha }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Install pnpm
         uses: pnpm/action-setup@v5
 
       - name: Setup Node 22
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           package-manager-cache: false
@@ -88,7 +93,7 @@ jobs:
 
       # Master is built in its own directory and measured with the PR's scenarios
       - name: Checkout base
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
@@ -99,9 +104,7 @@ jobs:
 
       # The Chrome for Testing version pinned in package.json
       - name: Install Chrome
-        run: |
-          pnpm --filter arb-token-bridge-ui exec playwright install-deps chromium
-          pnpm run install:chromium
+        uses: ./.github/actions/install-chrome
 
       # The profiling build is React's profiling build, with the <Profiler> wrappers of
       # benchProfiler.tsx
@@ -134,8 +137,8 @@ jobs:
           .github/browser-bench/serve.sh stop
 
       - name: Upload results
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
         with:
           name: browser-bench-${{ matrix.build }}-${{ matrix.shard }}
           path: browser-bench-results
@@ -144,29 +147,33 @@ jobs:
   report:
     name: Report results
     needs: browser-bench
-    if: always() && github.event.pull_request.draft == false
+    if: ${{ !cancelled() && needs.browser-bench.result != 'skipped' }}
     runs-on: ubuntu-latest
+    # Only this job comments on the PR. The other jobs build and run the PR's code.
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Download results
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: browser-bench-*
           path: browser-bench-results
           merge-multiple: true
 
       - name: Report results
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const report = require('./.github/browser-bench/report.js')
             await report({ github, context, core })
 
       - name: Upload the report
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
         with:
           name: browser-bench-report
           path: browser-bench-results/report.md
