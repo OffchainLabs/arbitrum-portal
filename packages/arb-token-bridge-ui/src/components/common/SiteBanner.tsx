@@ -11,6 +11,7 @@ import { useIsTestnetMode } from '../../hooks/useIsTestnetMode';
 import { useCctpFetching } from '../../state/cctpState';
 import { ChainId } from '../../types/ChainId';
 import { getAPIBaseUrl } from '../../util';
+import { ecosystems } from '../../wallet/ecosystems';
 import { ExternalLink } from './ExternalLink';
 
 const SiteBannerCctpClaim = () => {
@@ -178,7 +179,12 @@ export function useSiteBannerVisible(): boolean {
   const showArbiscanOneIncidentBanner = getShowArbiscanOneIncidentBanner(arbitrumStatus);
   const showArbiscanNovaIncidentBanner = getShowArbiscanNovaIncidentBanner(arbitrumStatus);
 
-  return showArbiscanOneIncidentBanner || showArbiscanNovaIncidentBanner;
+  return (
+    showArbiscanOneIncidentBanner ||
+    showArbiscanNovaIncidentBanner ||
+    // Nav shows the Solana launch banner while Solana is enabled
+    ecosystems.solana.isEnabled()
+  );
 }
 
 export const SiteBanner = ({
