@@ -190,9 +190,7 @@ export function useSiteBannerVisible(): boolean {
   const showArbiscanNovaIncidentBanner = getShowArbiscanNovaIncidentBanner(arbitrumStatus);
 
   return (
-    showArbiscanOneIncidentBanner ||
-    showArbiscanNovaIncidentBanner ||
-    ecosystems.solana.isEnabled()
+    showArbiscanOneIncidentBanner || showArbiscanNovaIncidentBanner || ecosystems.solana.isEnabled()
   );
 }
 
