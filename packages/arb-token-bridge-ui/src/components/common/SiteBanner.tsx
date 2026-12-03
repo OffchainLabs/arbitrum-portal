@@ -24,6 +24,16 @@ const SiteBannerCctpClaim = () => {
   );
 };
 
+const SiteBannerSolanaLaunch = () => {
+  return (
+    <div className="bg-gradientCelebration px-4 py-[8px] text-center text-sm font-normal text-white">
+      <div className="w-full">
+        <p>Bridging from Solana is now live</p>
+      </div>
+    </div>
+  );
+};
+
 const SiteBannerNovaArbiscan = () => {
   return (
     <div className="bg-orange-dark px-4 py-[8px] text-center text-sm font-normal text-white">
@@ -182,7 +192,6 @@ export function useSiteBannerVisible(): boolean {
   return (
     showArbiscanOneIncidentBanner ||
     showArbiscanNovaIncidentBanner ||
-    // Nav shows the Solana launch banner while Solana is enabled
     ecosystems.solana.isEnabled()
   );
 }
@@ -213,6 +222,10 @@ export const SiteBanner = ({
 
   if (showArbiscanNovaIncidentBanner) {
     return <SiteBannerNovaArbiscan />;
+  }
+
+  if (ecosystems.solana.isEnabled()) {
+    return <SiteBannerSolanaLaunch />;
   }
 
   if (!showInfoBanner) {
