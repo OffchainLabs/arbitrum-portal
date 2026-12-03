@@ -44,6 +44,11 @@ import {
 } from '../util/AddressUtils';
 import { trackEvent } from '../util/AnalyticsUtils';
 import { backOff } from '../util/ExponentialBackoffUtils';
+import {
+  fetchLatestIndexedBlockNumber,
+  shouldIncludeReceivedTxs,
+  shouldIncludeSentTxs,
+} from '../util/IndexerUtils';
 import { getLifiRouteHistorySteps, getLifiTransactionSnapshot } from '../util/LifiRouteUtils';
 import {
   LIFI_TRANSFER_PROCESS_TYPES,
@@ -55,11 +60,6 @@ import {
   resolveLifiRouteBatchId,
 } from '../util/LifiTransactionStatus';
 import { captureSentryErrorWithExtraData } from '../util/SentryUtils';
-import {
-  fetchLatestIndexedBlockNumber,
-  shouldIncludeReceivedTxs,
-  shouldIncludeSentTxs,
-} from '../util/SubgraphUtils';
 import { BATCH_FETCH_BLOCKS } from '../util/chainBlockRanges';
 import { TxHistoryChainFilter, getChainFilterKey, matchesChainFilter } from '../util/chainFilter';
 import { fetchDeposits } from '../util/deposits/fetchDeposits';
@@ -73,13 +73,13 @@ import { ChainPairFetch, getFailedChainPairs } from '../util/txHistory/chainPair
 import { fetchTransactionsByTxHash } from '../util/txHistory/fetchTransactionsByTxHash';
 import { ChainPair, getMultiChainFetchList, getTxHistoryRoutes } from '../util/txHistoryRoutes';
 import { FetchWithdrawalsParams, fetchWithdrawals } from '../util/withdrawals/fetchWithdrawals';
-import { WithdrawalFromSubgraph } from '../util/withdrawals/fetchWithdrawalsFromSubgraph';
+import { WithdrawalFromIndexer } from '../util/withdrawals/fetchWithdrawalsFromIndexer';
 import {
   EthWithdrawal,
   isTokenWithdrawal,
   mapETHWithdrawalToL2ToL1EventResult,
   mapTokenWithdrawalFromEventLogsToL2ToL1EventResult,
-  mapWithdrawalFromSubgraphToL2ToL1EventResult,
+  mapWithdrawalFromIndexerToL2ToL1EventResult,
 } from '../util/withdrawals/helpers';
 import { useWalletContext } from '../wallet/WalletContext';
 import { ecosystems } from '../wallet/ecosystems';
@@ -117,7 +117,7 @@ export type UseTransactionHistoryResult = {
 
 export type Deposit = Transaction;
 
-export type Withdrawal = WithdrawalFromSubgraph | WithdrawalInitiated | EthWithdrawal;
+export type Withdrawal = WithdrawalFromIndexer | WithdrawalInitiated | EthWithdrawal;
 
 type DepositOrWithdrawal = Deposit | Withdrawal;
 
@@ -176,7 +176,7 @@ function getTransactionTimestamp(tx: Transfer) {
     return normalizeTimestamp(tx.timestampCreated ?? 0);
   }
 
-  if (isWithdrawalFromSubgraph(tx)) {
+  if (isWithdrawalFromIndexer(tx)) {
     return normalizeTimestamp(tx.l2BlockTimestamp);
   }
 
@@ -187,7 +187,7 @@ function sortByTimestampDescending(a: Transfer, b: Transfer) {
   return getTransactionTimestamp(b) - getTransactionTimestamp(a);
 }
 
-function isWithdrawalFromSubgraph(tx: Withdrawal): tx is WithdrawalFromSubgraph {
+function isWithdrawalFromIndexer(tx: Withdrawal): tx is WithdrawalFromIndexer {
   return tx.source === 'subgraph';
 }
 
@@ -218,8 +218,8 @@ async function transformTransaction(tx: Transfer): Promise<MergedTransaction> {
 
   let withdrawal: L2ToL1EventResultPlus | undefined;
 
-  if (isWithdrawalFromSubgraph(tx)) {
-    withdrawal = await mapWithdrawalFromSubgraphToL2ToL1EventResult({
+  if (isWithdrawalFromIndexer(tx)) {
+    withdrawal = await mapWithdrawalFromIndexerToL2ToL1EventResult({
       withdrawal: tx,
       l1Provider: parentProvider,
       l2Provider: childProvider,
@@ -257,7 +257,7 @@ function getTxIdFromTransaction(tx: Transfer) {
   if (isDeposit(tx)) {
     return tx.txID;
   }
-  if (isWithdrawalFromSubgraph(tx)) {
+  if (isWithdrawalFromIndexer(tx)) {
     return tx.l2TxHash;
   }
   if (isTokenWithdrawal(tx)) {
@@ -288,7 +288,7 @@ function getCacheKeyFromTransaction(tx: Transfer) {
   }
   // For subgraph withdrawals, include the entity id (unique per event)
   if ('source' in tx && tx.source === 'subgraph' && 'id' in tx) {
-    return `${base}-${(tx as WithdrawalFromSubgraph).id}`;
+    return `${base}-${(tx as WithdrawalFromIndexer).id}`;
   }
   return base;
 }
