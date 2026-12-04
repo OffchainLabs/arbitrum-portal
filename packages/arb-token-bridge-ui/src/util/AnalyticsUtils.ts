@@ -2,7 +2,7 @@ import posthog from 'posthog-js';
 
 import { RouteType } from '../components/TransferPanel/hooks/useRouteStore';
 import { ChainId } from '../types/ChainId';
-import { type EcosystemConfig } from '../wallet/ecosystems';
+import { getLifiOnlyChains } from '../wallet/ecosystems';
 import { getEcosystemConfig, getNativeTokenAddress } from '../wallet/ecosystems/getEcosystemConfig';
 import type { WalletEcosystem } from '../wallet/types';
 import type { AccountType as WalletAccountType } from './AccountUtils';
@@ -11,7 +11,9 @@ import { isProductionEnvironment } from './CommonUtils';
 import { FastBridgeNames, SpecialTokenSymbol } from './fastBridges';
 
 type AccountType = 'EOA' | 'Delegated EOA' | 'Smart Contract';
-type AssetType = EcosystemConfig['nativeAssetType'] | 'ERC-20';
+/** Symbol of a chain's native currency, such as ETH, SOL or HYPE */
+type NativeAssetType = string;
+type AssetType = NativeAssetType | 'ERC-20';
 type TransferDirection = 'Deposit' | 'Withdrawal';
 type FastBridgeName = `${FastBridgeNames}`;
 type TokenPickerSide = 'source' | 'destination';
@@ -204,13 +206,21 @@ export function getAnalyticsAccountType(
   return walletAccountType === 'delegated-account' ? 'Delegated EOA' : 'EOA';
 }
 
+export function getNativeAssetType(chainId: number): NativeAssetType {
+  // A LiFi-only chain, such as Elysium, can have a native currency other than its ecosystem's
+  const lifiOnlyChain = getLifiOnlyChains({ includeDisabled: true }).find(
+    (chain) => chain.id === chainId,
+  );
+  return lifiOnlyChain?.nativeCurrency.symbol ?? getEcosystemConfig(chainId).nativeAssetType;
+}
+
 export function getLifiAssetType({
   tokenAddress,
   chainId,
 }: {
   tokenAddress: string | undefined;
   chainId: number;
-}): 'ERC20' | EcosystemConfig['nativeAssetType'] {
+}): 'ERC20' | NativeAssetType {
   // ApeChain uses APE token (ERC20) for native token
   if (chainId === ChainId.ApeChain) {
     return 'ERC20';
@@ -219,7 +229,7 @@ export function getLifiAssetType({
   if (!addressesEqual(tokenAddress, getNativeTokenAddress(chainId))) {
     return 'ERC20';
   }
-  return getEcosystemConfig(chainId).nativeAssetType;
+  return getNativeAssetType(chainId);
 }
 
 export function trackEvent(

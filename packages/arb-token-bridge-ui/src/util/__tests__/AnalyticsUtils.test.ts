@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ChainId } from '../../types/ChainId';
 import { SOLANA_NATIVE_TOKEN_ADDRESS } from '../../wallet/ecosystems/solana';
-import { getLifiAssetType } from '../AnalyticsUtils';
+import { getLifiAssetType, getNativeAssetType } from '../AnalyticsUtils';
 import { CommonAddress } from '../CommonAddressUtils';
 
 describe('getLifiAssetType', () => {
@@ -32,6 +32,24 @@ describe('getLifiAssetType', () => {
         chainId: ChainId.Solana,
       }),
     ).toBe('SOL');
+  });
+
+  it.each([
+    [ChainId.Ethereum, 'ETH'],
+    [ChainId.ArbitrumOne, 'ETH'],
+    [ChainId.Solana, 'SOL'],
+    [ChainId.Elysium, 'HYPE'],
+  ])('reports the native currency of chain %s as %s', (chainId, assetType) => {
+    expect(getNativeAssetType(chainId)).toBe(assetType);
+  });
+
+  it('classifies native HYPE transfers on Elysium as HYPE', () => {
+    expect(
+      getLifiAssetType({
+        tokenAddress: constants.AddressZero,
+        chainId: ChainId.Elysium,
+      }),
+    ).toBe('HYPE');
   });
 
   it('classifies zero-address ApeChain transfers as ERC20', () => {
