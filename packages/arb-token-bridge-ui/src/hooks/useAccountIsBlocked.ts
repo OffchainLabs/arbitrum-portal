@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import useSWRImmutable from 'swr/immutable';
 
 import { Address, normalizeAddress } from '../util/AddressUtils';
@@ -5,7 +6,7 @@ import { trackEvent } from '../util/AnalyticsUtils';
 import { isE2eTestingEnvironment, isProductionEnvironment } from '../util/CommonUtils';
 import { captureSentryErrorWithExtraData } from '../util/SentryUtils';
 import { logger } from '../util/logger';
-import { useWallets } from '../wallet/hooks/useWallets';
+import { WalletContext } from '../wallet/WalletContext';
 import type { WalletEcosystem, WalletHandle } from '../wallet/types';
 
 /**
@@ -71,24 +72,17 @@ function useWalletIsBlocked(wallet: WalletHandle) {
     ([_address, _ecosystem]) => fetcher(_address, _ecosystem),
   );
 
-  return { address, isBlocked };
+  return isBlocked;
 }
 
 /**
- * Screens the source and destination wallets. `blockedAddress` is the first blocked one, undefined
- * while none is.
+ * Screens the connected EVM and Solana wallets, whatever the selected route. The connection is
+ * blocked when either one is.
  */
 export function useAccountIsBlocked() {
-  const { sourceWallet, destinationWallet } = useWallets();
-  const source = useWalletIsBlocked(sourceWallet);
-  const destination = useWalletIsBlocked(destinationWallet);
+  const { evm, solana } = useContext(WalletContext);
+  const evmIsBlocked = useWalletIsBlocked(evm);
+  const solanaIsBlocked = useWalletIsBlocked(solana);
 
-  return {
-    isBlocked: source.isBlocked || destination.isBlocked,
-    blockedAddress: source.isBlocked
-      ? source.address
-      : destination.isBlocked
-        ? destination.address
-        : undefined,
-  };
+  return { isBlocked: evmIsBlocked || solanaIsBlocked };
 }
