@@ -11,7 +11,6 @@ import { useIsTestnetMode } from '../../hooks/useIsTestnetMode';
 import { useCctpFetching } from '../../state/cctpState';
 import { ChainId } from '../../types/ChainId';
 import { getAPIBaseUrl } from '../../util';
-import { ecosystems } from '../../wallet/ecosystems';
 import { ExternalLink } from './ExternalLink';
 
 const SiteBannerCctpClaim = () => {
@@ -19,16 +18,6 @@ const SiteBannerCctpClaim = () => {
     <div className="bg-orange-dark px-4 py-[8px] text-center text-sm font-normal text-white">
       <div className="w-full">
         <p>You have a USDC claim pending. Please claim it as soon as possible.</p>
-      </div>
-    </div>
-  );
-};
-
-const SiteBannerSolanaLaunch = () => {
-  return (
-    <div className="bg-gradientCelebration px-4 py-[8px] text-center text-sm font-normal text-white">
-      <div className="w-full">
-        <p>Bridging from Solana is now live</p>
       </div>
     </div>
   );
@@ -189,9 +178,7 @@ export function useSiteBannerVisible(): boolean {
   const showArbiscanOneIncidentBanner = getShowArbiscanOneIncidentBanner(arbitrumStatus);
   const showArbiscanNovaIncidentBanner = getShowArbiscanNovaIncidentBanner(arbitrumStatus);
 
-  return (
-    showArbiscanOneIncidentBanner || showArbiscanNovaIncidentBanner || ecosystems.solana.isEnabled()
-  );
+  return showArbiscanOneIncidentBanner || showArbiscanNovaIncidentBanner;
 }
 
 export const SiteBanner = ({
@@ -220,10 +207,6 @@ export const SiteBanner = ({
 
   if (showArbiscanNovaIncidentBanner) {
     return <SiteBannerNovaArbiscan />;
-  }
-
-  if (ecosystems.solana.isEnabled()) {
-    return <SiteBannerSolanaLaunch />;
   }
 
   if (!showInfoBanner) {
