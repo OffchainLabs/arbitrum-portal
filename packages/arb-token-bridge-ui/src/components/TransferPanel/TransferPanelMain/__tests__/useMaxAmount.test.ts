@@ -10,6 +10,7 @@ import { defaultWalletContextValue } from '../../../../wallet/WalletContext';
 import { isLifiOnlyTransfer } from '../../../../wallet/ecosystems';
 import { SOLANA_NATIVE_TOKEN_ADDRESS } from '../../../../wallet/ecosystems/solana';
 import { useMaxAmount } from '../useMaxAmount';
+import { useNativeCurrencyBalances } from '../useNativeCurrencyBalances';
 
 vi.mock('../../../../token-bridge-sdk/utils', async (actual) => ({
   ...(await actual<typeof import('../../../../token-bridge-sdk/utils')>()),
@@ -99,6 +100,38 @@ describe.sequential('useMaxAmount', () => {
       });
       const { result } = renderHook(useMaxAmount, { wrapper });
       await waitFor(() => expect(Number(result.current.maxAmount)).toBe(expected));
+    },
+  );
+
+  // Like any EVM route, MAX waits for a gas estimate, here the LiFi quote, instead of keeping a
+  // fixed buffer, which only non-EVM sources such as Solana need
+  it.each([
+    { sourceChain: ChainId.Elysium, destinationChain: ChainId.ArbitrumOne },
+    { sourceChain: ChainId.Ethereum, destinationChain: ChainId.Elysium },
+  ])(
+    'keeps no gas buffer from $sourceChain to $destinationChain before a route is quoted',
+    async ({ sourceChain, destinationChain }) => {
+      const address = '0x1111111111111111111111111111111111111111';
+      const wrapper = createBridgeTestWrapper({
+        query: { sourceChain, destinationChain },
+        wallets: {
+          ...defaultWalletContextValue,
+          evm: {
+            ...defaultWalletContextValue.evm,
+            isConnected: true,
+            account: { ecosystem: 'evm', address, chainId: sourceChain, status: 'connected' },
+          },
+        },
+        fetchBalance: async () => ({
+          [constants.AddressZero]: BigInt(utils.parseEther('1').toString()),
+        }),
+      });
+      const { result } = renderHook(
+        () => ({ ...useMaxAmount(), balances: useNativeCurrencyBalances() }),
+        { wrapper },
+      );
+      await waitFor(() => expect(result.current.balances.sourceBalance).toBeDefined());
+      expect(result.current.maxAmount).toBeUndefined();
     },
   );
 

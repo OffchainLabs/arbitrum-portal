@@ -5,7 +5,7 @@
  * routing a live transfer (see `getEligibleRoutes` in the transfer panel for
  * that separate concern).
  */
-import { lifiDestinationChainIds } from '../app/api/crosschain-transfers/constants';
+import { allLifiDestinationChainIds } from '../app/api/crosschain-transfers/constants';
 import { ChainId } from '../types/ChainId';
 import {
   getChains,
@@ -54,13 +54,15 @@ const oftRoutes: ChainPair[] = [
   { parentChainId: ChainId.Ethereum, childChainId: ChainId.ArbitrumOne },
 ];
 
-// LiFi cross-chain routes, from the static source -> destinations adjacency map.
+// LiFi cross-chain routes, from the static source -> destinations adjacency map. It includes the
+// routes of chains whose flag is off, such as Solana or Elysium, so their past transfers still show.
 function getLifiTxHistoryRoutes(): ChainPair[] {
-  return Object.entries(lifiDestinationChainIds).flatMap(([sourceChainId, destinationChainIds]) =>
-    destinationChainIds.map((destinationChainId) => ({
-      parentChainId: Number(sourceChainId) as ChainId,
-      childChainId: destinationChainId as ChainId,
-    })),
+  return Object.entries(allLifiDestinationChainIds).flatMap(
+    ([sourceChainId, destinationChainIds]) =>
+      destinationChainIds.map((destinationChainId) => ({
+        parentChainId: Number(sourceChainId) as ChainId,
+        childChainId: destinationChainId as ChainId,
+      })),
   );
 }
 

@@ -57,6 +57,24 @@ const evmLifiChains: Record<number, LifiChainConfig> = {
     destinationChainIds: [ChainId.Ethereum, ChainId.ArbitrumOne, ChainId.ApeChain],
     allowsUnmatchedTokens: true,
   },
+  // LiFi has no route between Elysium and Arbitrum Nova
+  [ChainId.Elysium]: {
+    destinationChainIds: [
+      ChainId.Ethereum,
+      ChainId.ArbitrumOne,
+      ChainId.ApeChain,
+      ChainId.RobinhoodChain,
+    ],
+    sourceChainIds: [
+      ChainId.Ethereum,
+      ChainId.ArbitrumOne,
+      ChainId.ApeChain,
+      ChainId.Base,
+      ChainId.RobinhoodChain,
+      ChainId.Solana,
+    ],
+    allowsUnmatchedTokens: false,
+  },
 };
 
 // Keyed by ecosystem, so a new ecosystem fails to compile until it declares its LiFi chains
@@ -79,12 +97,14 @@ const lifiChains: Record<number, LifiChainConfig> = Object.assign(
  * Chains with no LiFi routes:
  * - the chains of a disabled ecosystem, such as Solana while its flag is off. Its LiFi chains count
  *   too, so a chain missing from its `chains` is also disabled
+ * - LiFi-only chains whose own flag is off, such as Elysium
  */
 export function getDisabledLifiChainIds(
   ecosystemConfigs: Record<
     WalletEcosystem,
-    Pick<EcosystemConfig, 'isEnabled'> & {
+    Pick<EcosystemConfig, 'isEnabled' | 'isLifiOnlyChainEnabled'> & {
       chains: readonly { id: number }[];
+      lifiOnlyChains: readonly { id: number }[];
     }
   >,
   nonEvmChains: Record<NonEvmEcosystem, Record<number, LifiChainConfig>>,
@@ -98,7 +118,9 @@ export function getDisabledLifiChainIds(
           ...(ecosystem === 'evm' ? [] : Object.keys(nonEvmChains[ecosystem]).map(Number)),
         ];
       }
-      return [];
+      return config.lifiOnlyChains
+        .filter((chain) => !config.isLifiOnlyChainEnabled(chain.id))
+        .map((chain) => chain.id);
     }),
   );
 }
@@ -136,6 +158,15 @@ export function buildLifiDestinationChainIds(
 export const lifiDestinationChainIds: Record<number, number[]> = buildLifiDestinationChainIds(
   lifiChains,
   disabledChainIds,
+);
+
+/**
+ * Every LiFi route, including those from or to a chain whose flag is off. Transaction history reads
+ * it, so past transfers stay visible after a flag is turned off
+ */
+export const allLifiDestinationChainIds: Record<number, number[]> = buildLifiDestinationChainIds(
+  lifiChains,
+  new Set(),
 );
 
 export const allowedLifiSourceChainIds: number[] = Object.keys(lifiDestinationChainIds).map((id) =>
