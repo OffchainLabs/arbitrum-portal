@@ -1,4 +1,5 @@
 import { CoinKey, ChainId as LiFiChainId, type Token as LifiSdkToken, getTokens } from '@lifi/sdk';
+import { constants } from 'ethers';
 import { unstable_cache } from 'next/cache';
 
 import {
@@ -149,6 +150,9 @@ const EXCLUDED_ADDRESSES: Partial<Record<number, Set<string>>> = {
     // USDG, mapped in CUSTOM_TOKENS above. Excluding this one keeps a single USDG row.
     '0x0a3b763d66c0e8c7555c986a3701e1dc1bf3954f',
   ]),
+  // LiFi lists HYPE, Elysium's native currency, at the zero address. The bridge already shows it as the
+  // native currency, and reads the zero address as ETH on EVM routes.
+  [ChainId.Elysium]: new Set([constants.AddressZero]),
 };
 
 // Only the fields the route reads. LiFi tokens also carry verification data that takes most of the
@@ -167,8 +171,9 @@ function isExcludedToken(token: LifiSdkToken, chainId: number): boolean {
 }
 
 // LiFi lists about 5,800 Solana tokens and fewer than half are verified. Listing only the verified
-// ones among those without a coinKey keeps the token list small enough to load quickly.
-const VERIFIED_ONLY_UNMATCHED_TOKEN_CHAIN_IDS = new Set<number>([ChainId.Solana]);
+// ones among those without a coinKey keeps the token list small enough to load quickly. Elysium is a
+// new chain, so it only lists the tokens LiFi has verified. Users can still import others by address.
+const VERIFIED_ONLY_UNMATCHED_TOKEN_CHAIN_IDS = new Set<number>([ChainId.Solana, ChainId.Elysium]);
 
 // LiFi's API returns `verificationStatus`, but its SDK `Token` type leaves it out
 type LifiApiToken = LifiSdkToken & { verificationStatus?: 'verified' | 'unverified' | 'flagged' };
