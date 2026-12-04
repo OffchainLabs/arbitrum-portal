@@ -14,18 +14,12 @@ import { DialogWrapper, useDialog2 } from '../../common/Dialog2';
 import { useRouteStore } from '../hooks/useRouteStore';
 import { useRoutesUpdater } from '../hooks/useRoutesUpdater';
 import { ArbitrumCanonicalRoute } from './ArbitrumCanonicalRoute';
-import { CctpRoute } from './CctpRoute';
 import { LifiRoute } from './LifiRoute';
 import { OftV2Route } from './OftV2Route';
 import { BadgeType } from './Route';
 
-function getLifiRouteTags(
-  routeType: 'lifi' | 'lifi-cheapest' | 'lifi-fastest',
-  hasCctp: boolean,
-): BadgeType[] | undefined {
-  if (routeType === 'lifi-fastest') return ['fastest'];
-  if (routeType === 'lifi') return hasCctp ? ['fastest'] : ['best-deal'];
-  return hasCctp ? undefined : ['best-deal'];
+function getLifiRouteTags(routeType: 'lifi' | 'lifi-cheapest' | 'lifi-fastest'): BadgeType[] {
+  return routeType === 'lifi-fastest' ? ['fastest'] : ['best-deal'];
 }
 
 function Wrapper({ children }: PropsWithChildren) {
@@ -109,8 +103,6 @@ export const Routes = React.memo(() => {
           switch (route.type) {
             case 'oftV2':
               return <OftV2Route key={`oftV2-${index}`} amountReceived={route.amountReceived} />;
-            case 'cctp':
-              return <CctpRoute key={`cctp-${index}`} amountReceived={route.amountReceived} />;
             case 'lifi':
             case 'lifi-fastest':
             case 'lifi-cheapest': {
@@ -126,7 +118,7 @@ export const Routes = React.memo(() => {
                   key={`lifi-${index}`}
                   type={route.type}
                   route={route.route}
-                  tags={getLifiRouteTags(route.type, eligibleRouteTypes.includes('cctp'))}
+                  tags={getLifiRouteTags(route.type)}
                   overrideToken={overrideToken}
                 />
               );

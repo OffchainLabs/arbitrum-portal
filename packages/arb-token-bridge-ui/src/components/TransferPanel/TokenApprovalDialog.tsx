@@ -3,8 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useChainId } from 'wagmi';
 
 import { BridgeTransferStarterFactory } from '@/token-bridge-sdk/BridgeTransferStarterFactory';
-import { CctpTransferStarter } from '@/token-bridge-sdk/CctpTransferStarter';
-import { getCctpContracts } from '@/token-bridge-sdk/cctp';
 
 import { TOKEN_APPROVAL_ARTICLE_LINK, ether } from '../../constants';
 import { ERC20BridgeToken } from '../../hooks/arbTokenBridge.types';
@@ -57,7 +55,6 @@ export function TokenApprovalDialog(props: TokenApprovalDialogProps) {
   const chainId = useChainId();
   const { signer: evmSigner } = useWalletContext('evm');
   const selectedRoute = useRouteStore((state) => state.selectedRoute);
-  const isCctp = selectedRoute === 'cctp';
   const isOft = selectedRoute === 'oftV2';
 
   const [checked, setChecked] = useState(false);
@@ -98,15 +95,6 @@ export function TokenApprovalDialog(props: TokenApprovalDialogProps) {
 
       if (!signer) {
         gasEstimate = constants.Zero;
-      } else if (isCctp) {
-        const cctpTransferStarter = new CctpTransferStarter({
-          sourceChainProvider,
-          destinationChainProvider,
-        });
-        gasEstimate = await cctpTransferStarter.approveTokenEstimateGas({
-          amount: constants.MaxUint256,
-          signer,
-        });
       } else if (isOft) {
         const oftTransferStarter = new OftV2TransferStarter({
           sourceChainProvider,
@@ -149,7 +137,6 @@ export function TokenApprovalDialog(props: TokenApprovalDialogProps) {
     destinationChain,
     destinationChainProvider,
     chainId,
-    isCctp,
     isOft,
   ]);
 
@@ -167,12 +154,6 @@ export function TokenApprovalDialog(props: TokenApprovalDialogProps) {
         }
 
         setContractAddress(oftTransferConfig.sourceChainAdapterAddress);
-        return;
-      }
-      if (isCctp) {
-        setContractAddress(
-          getCctpContracts({ sourceChainId: chainId })?.tokenMessengerContractAddress,
-        );
         return;
       }
       if (!token?.address) {
@@ -201,7 +182,6 @@ export function TokenApprovalDialog(props: TokenApprovalDialogProps) {
   }, [
     chainId,
     childChainProvider,
-    isCctp,
     isDepositMode,
     parentChainProvider,
     token?.address,

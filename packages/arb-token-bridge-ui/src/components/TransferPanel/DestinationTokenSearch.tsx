@@ -20,7 +20,7 @@ import {
   NATIVE_CURRENCY_IDENTIFIER,
   getTokenPickerAddresses,
 } from '../../util/TokenSelectionUtils';
-import { isTokenNativeUSDC, isTokenUSDT, isTokenWBTC } from '../../util/TokenUtils';
+import { isTokenUSDT, isTokenWBTC } from '../../util/TokenUtils';
 import { useTokenBalances } from '../../wallet/hooks/useTokenBalances';
 import { useWallets } from '../../wallet/hooks/useWallets';
 import { resolveTokenAddress } from '../../wallet/resolveTokenAddress';
@@ -189,10 +189,9 @@ function DestinationTokensPanel({
           if (addressesEqual(address, constants.AddressZero)) return 1;
           // keep the official stablecoin right under ETH
           if (isUsdgPinned && isTokenUSDG(address)) return 2;
-          if (isTokenNativeUSDC(address)) return 3;
-          if (isTokenUSDT(address)) return 4;
-          if (isTokenWBTC(address)) return 5;
-          return 6;
+          if (isTokenUSDT(address)) return 3;
+          if (isTokenWBTC(address)) return 4;
+          return 5;
         };
 
         const priority1 = getPriority(address1);

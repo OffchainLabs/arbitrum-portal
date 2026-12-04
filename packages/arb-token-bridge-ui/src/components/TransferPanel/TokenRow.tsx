@@ -4,18 +4,15 @@ import { useMemo } from 'react';
 import { twMerge } from 'tailwind-merge';
 
 import { useETHPrice } from '@/bridge/hooks/useETHPrice';
-import { CommonAddress } from '@/bridge/util/CommonAddressUtils';
 import { getUsdValueForAmount } from '@/bridge/util/TokenPriceUtils';
 
 import { getTokenOverride } from '../../app/api/crosschain-transfers/utils';
 import { ERC20BridgeToken } from '../../hooks/arbTokenBridge.types';
-import { useAccountType } from '../../hooks/useAccountType';
 import { useNativeCurrency, useNativeCurrencyForTransfer } from '../../hooks/useNativeCurrency';
 import { useNetworks } from '../../hooks/useNetworks';
 import { useNetworksRelationship } from '../../hooks/useNetworksRelationship';
 import { getNativeCurrencyPrice } from '../../services/nativeCurrency';
 import { useAppState } from '../../state';
-import { ChainId } from '../../types/ChainId';
 import { addressesEqual } from '../../util/AddressUtils';
 import { formatAmount, formatUSD } from '../../util/NumberUtils';
 import { isTokenUSDG, isUsdgNativeStablecoinChain } from '../../util/RobinhoodStablecoinUtils';
@@ -65,12 +62,12 @@ function TokenListInfo({
       return null;
     }
 
-    if (isTokenArbitrumOneNativeUSDC(token?.address)) {
-      return 'Native USDC on Arbitrum One';
-    }
-
-    if (isTokenArbitrumSepoliaNativeUSDC(token?.address)) {
-      return 'Native USDC on Arbitrum Sepolia';
+    if (token.isL2Native) {
+      const isNativeUsdc =
+        isTokenArbitrumOneNativeUSDC(token.address) ||
+        isTokenArbitrumSepoliaNativeUSDC(token.address);
+      const tokenName = isNativeUsdc ? 'Native USDC' : token.name;
+      return `${tokenName} on ${getNetworkName(networks.sourceChain.id)}`;
     }
 
     const listIds: Set<string> = token.listIds;
@@ -88,7 +85,7 @@ function TokenListInfo({
     const more = listIdsSize - 1;
 
     return tokenListIdsToNames(firstList) + ` and ${more} more list${more > 1 ? 's' : ''}`;
-  }, [token]);
+  }, [networks.sourceChain.id, token]);
 
   if (
     (!token || addressesEqual(token.address, constants.AddressZero)) &&
@@ -211,8 +208,8 @@ function useTokenInfo(token: ERC20BridgeToken | null, options?: { isDestination:
       return true;
     }
 
-    if (token?.isL2Native) {
-      return false;
+    if (token.isL2Native) {
+      return isTokenArbitrumOneNativeUSDC(token.address);
     }
 
     if (isDepositMode) {
@@ -271,15 +268,10 @@ function TokenBalance({
       arbTokenBridge: { bridgeTokens },
     },
   } = useAppState();
-  const { isLoading: isLoadingAccountType } = useAccountType();
   const { symbol } = useTokenInfo(token, { isDestination });
   const { balanceDecimals: nativeCurrencyDecimals } = useNativeCurrencyForTransfer({
     isDestination,
   });
-
-  const isArbitrumNativeUSDC =
-    isTokenArbitrumOneNativeUSDC(token?.address) ||
-    isTokenArbitrumSepoliaNativeUSDC(token?.address);
 
   const tokenIsAddedToTheBridge = useMemo(() => {
     // Can happen when switching networks.
@@ -291,12 +283,12 @@ function TokenBalance({
       return true;
     }
 
-    if (isArbitrumNativeUSDC) {
+    if (token.isL2Native) {
       return true;
     }
 
     return typeof bridgeTokens[token.address] !== 'undefined';
-  }, [bridgeTokens, isArbitrumNativeUSDC, token]);
+  }, [bridgeTokens, token]);
 
   const decimals = useMemo(() => {
     if (token) {
@@ -307,11 +299,6 @@ function TokenBalance({
 
   if (!tokenIsAddedToTheBridge) {
     return <span className="arb-hover text-sm">Import</span>;
-  }
-
-  // We don't want users to be able to click on USDC before we know whether or not they are SCW users
-  if (isLoadingAccountType && isArbitrumNativeUSDC) {
-    return <StyledLoader />;
   }
 
   return (
@@ -371,36 +358,6 @@ function TokenContractLink({
 
   if (!token) {
     return null;
-  }
-
-  /**
-   * Native USDC and bridged USDC share the same L2 address (CommonAddress.ArbitrumOne.USDC), but L1 address is different
-   * Bridged USDC has L1 address = CommonAddress.ArbitrumOne.USDC
-   * Native USDC has L1 address = CommonAddress.Ethereum.USDC
-   */
-  if (
-    networks.sourceChain.id === ChainId.ArbitrumOne &&
-    isTokenArbitrumOneNativeUSDC(token.l2Address) &&
-    addressesEqual(token.address, CommonAddress.Ethereum.USDC)
-  ) {
-    return (
-      <BlockExplorerTokenLink
-        chainId={networks.sourceChain.id}
-        address={CommonAddress.ArbitrumOne['USDC.e']}
-      />
-    );
-  }
-  if (
-    networks.sourceChain.id === ChainId.ArbitrumSepolia &&
-    isTokenArbitrumSepoliaNativeUSDC(token.l2Address) &&
-    addressesEqual(token.address, CommonAddress.Sepolia.USDC)
-  ) {
-    return (
-      <BlockExplorerTokenLink
-        chainId={networks.sourceChain.id}
-        address={CommonAddress.ArbitrumSepolia['USDC.e']}
-      />
-    );
   }
 
   if (addressesEqual(token.address, constants.AddressZero)) {

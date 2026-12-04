@@ -7,6 +7,7 @@ import { Context, useAppState } from '../../state';
 import { ChainId } from '../../types/ChainId';
 import { CommonAddress } from '../../util/CommonAddressUtils';
 import { LIFI_TRANSFER_LIST_ID } from '../../util/TokenListUtils';
+import { ARB_ONE_NATIVE_USDC_TOKEN } from '../../util/TokenSelectionUtils';
 import { initializeBridgeNetworks } from '../../util/networks';
 import { getWagmiChain } from '../../util/wagmi/getWagmiChain';
 import { ERC20BridgeToken, TokenType } from '../arbTokenBridge.types';
@@ -208,6 +209,35 @@ describe.sequential('useSelectedToken', () => {
     // the ApeChain guard must bail out before building providers for getUsdcToken
     expect(mocks.getProviderForChainId).not.toHaveBeenCalled();
     expect(result.current[0]).toEqual(bridgeTokenArbOneUsdc);
+  });
+
+  it('uses the L2-native token for an Arbitrum One native USDC withdrawal to Ethereum', async () => {
+    mockNetworks({
+      sourceChainId: ChainId.ArbitrumOne,
+      destinationChainId: ChainId.Ethereum,
+      parentChainId: ChainId.Ethereum,
+      childChainId: ChainId.ArbitrumOne,
+    });
+    mockedUseAppState.mockReturnValue({
+      app: {
+        arbTokenBridge: {
+          bridgeTokens: {
+            [bridgeTokenMainnetUsdc.address]: bridgeTokenMainnetUsdc,
+          },
+        },
+      },
+    } as Context['state']);
+    mockedUseArbQueryParams.mockReturnValue([
+      { ...defaultQueryParams, token: CommonAddress.ArbitrumOne.USDC },
+      vi.fn(),
+    ]);
+
+    const { result } = renderHook(useSelectedToken);
+
+    await waitFor(() =>
+      expect(mocks.isTokenNativeUSDC).toHaveBeenCalledWith(CommonAddress.ArbitrumOne.USDC),
+    );
+    expect(result.current[0]).toBe(ARB_ONE_NATIVE_USDC_TOKEN);
   });
 
   it('clears the destination token when selecting a child-chain-only token', () => {
@@ -488,35 +518,23 @@ describe.sequential('getUsdcToken', () => {
     );
   });
 
-  it('returns Arbitrum One native USDC as both parent and child address when the parent chain is Ethereum', async () => {
-    const result = await getUsdcToken({
+  it.each([
+    {
       tokenAddress: CommonAddress.ArbitrumOne.USDC,
       parentChainId: ChainId.Ethereum,
       childChainId: ChainId.ArbitrumOne,
-    });
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        address: CommonAddress.ArbitrumOne.USDC,
-        l2Address: CommonAddress.ArbitrumOne.USDC,
-      }),
-    );
-  });
-
-  it('returns Arbitrum Sepolia native USDC as both parent and child address when the parent chain is Sepolia', async () => {
-    const result = await getUsdcToken({
+    },
+    {
       tokenAddress: CommonAddress.ArbitrumSepolia.USDC,
       parentChainId: ChainId.Sepolia,
       childChainId: ChainId.ArbitrumSepolia,
-    });
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        address: CommonAddress.ArbitrumSepolia.USDC,
-        l2Address: CommonAddress.ArbitrumSepolia.USDC,
-      }),
-    );
-  });
+    },
+  ])(
+    'returns null for Arbitrum native USDC when the parent chain is $parentChainId',
+    async (params) => {
+      expect(await getUsdcToken(params)).toBeNull();
+    },
+  );
 
   it('looks up the child chain address via getL2ERC20Address for Arbitrum One native USDC going to an Orbit chain', async () => {
     const result = await getUsdcToken({

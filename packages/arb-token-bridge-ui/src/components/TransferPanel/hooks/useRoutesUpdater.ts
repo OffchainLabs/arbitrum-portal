@@ -15,17 +15,13 @@ import { ChainId } from '../../../types/ChainId';
 import { addressesEqual } from '../../../util/AddressUtils';
 import { CommonAddress } from '../../../util/CommonAddressUtils';
 import { isLifiOnlyToken } from '../../../util/TokenListUtils';
-import {
-  isCctpEnabled as isCctpEnabledUtil,
-  isLifiEnabled as isLifiEnabledUtil,
-} from '../../../util/featureFlag';
+import { isLifiEnabled as isLifiEnabledUtil } from '../../../util/featureFlag';
 import { isNetwork } from '../../../util/networks';
 import { getNativeTokenAddress } from '../../../wallet/ecosystems/getEcosystemConfig';
 import { useWallets } from '../../../wallet/hooks/useWallets';
 import { useTokensFromLists } from '../TokenSearchUtils';
 import { useAmountBigNumber } from '../hooks/useAmountBigNumber';
 import { useIsArbitrumCanonicalTransfer } from '../hooks/useIsCanonicalTransfer';
-import { useIsCctpTransfer } from '../hooks/useIsCctpTransfer';
 import { useIsOftV2Transfer } from '../hooks/useIsOftV2Transfer';
 import { defaultSlippage, useLifiSettingsStore } from '../hooks/useLifiSettingsStore';
 import { EligibleRouteType, RouteData, RouteType, useRouteStore } from './useRouteStore';
@@ -36,16 +32,15 @@ import { EligibleRouteType, RouteData, RouteType, useRouteStore } from './useRou
  * Route Selection Priority:
  * 1. OFT V2 (highest priority) - LayerZero protocol for supported OFT tokens
  *    (excluded when swapping from USDT to a different token)
- * 2. CCTP (second priority) - Circle's native USDC transfers
- * 3. LiFi cheapest (third priority) - Best deal from LiFi aggregator
- * 4. LiFi single route (fourth priority) - When fastest and cheapest are the same
- * 5. Arbitrum canonical route (fallback)
+ * 2. LiFi cheapest - Best deal from LiFi aggregator
+ * 3. LiFi single route - When fastest and cheapest are the same
+ * 4. Arbitrum canonical route (fallback)
  *
  * @param routes - Array of successfully fetched routes
  * @returns The best route type or undefined if no routes available
  */
 function getBestRouteForDefaultSelection(routes: RouteData[]): RouteType | undefined {
-  const routePriority: RouteType[] = ['oftV2', 'cctp', 'lifi-cheapest', 'lifi', 'arbitrum'];
+  const routePriority: RouteType[] = ['oftV2', 'lifi-cheapest', 'lifi', 'arbitrum'];
 
   return routePriority.find((routeType) => routes.some((route) => route.type === routeType));
 }
@@ -81,11 +76,8 @@ export function hasLowLifiLiquidity({
 
 export interface GetEligibleRoutesParams {
   isOftV2Transfer: boolean;
-  isNativeUsdcTransfer: boolean;
-  isCctpEnabled: boolean;
   isBatchTransfer: boolean;
   amount: string;
-  isDepositMode: boolean;
   sourceChainId: number;
   destinationChainId: number;
   selectedToken: ERC20BridgeToken | null;
@@ -117,8 +109,6 @@ export function useRouteEligibility() {
   const [networks] = useNetworks();
   const { isDepositMode } = useNetworksRelationship(networks);
   const [{ amount, amount2 }] = useArbQueryParams();
-  const isNativeUsdcTransfer = useIsCctpTransfer();
-  const isCctpEnabled = isCctpEnabledUtil();
   const { isOft } = useIsOftV2Transfer();
   const isBatchTransferSupported = useIsBatchTransferSupported();
   // `amount2` can be the literal "max" deep-link value, which resolves to a positive amount.
@@ -133,11 +123,8 @@ export function useRouteEligibility() {
     () =>
       getEligibleRoutes({
         isOftV2Transfer: isOft,
-        isNativeUsdcTransfer,
-        isCctpEnabled,
         isBatchTransfer,
         amount,
-        isDepositMode,
         sourceChainId: networks.sourceChain.id,
         destinationChainId: networks.destinationChain.id,
         selectedToken,
@@ -147,11 +134,8 @@ export function useRouteEligibility() {
       }),
     [
       isOft,
-      isNativeUsdcTransfer,
-      isCctpEnabled,
       isBatchTransfer,
       amount,
-      isDepositMode,
       networks.sourceChain.id,
       networks.destinationChain.id,
       selectedToken,
@@ -174,10 +158,7 @@ export function useRouteEligibility() {
 
 function getPotentialRoutes({
   isOftV2Transfer,
-  isNativeUsdcTransfer,
-  isCctpEnabled,
   isBatchTransfer,
-  isDepositMode,
   sourceChainId,
   destinationChainId,
   selectedToken,
@@ -211,7 +192,7 @@ function getPotentialRoutes({
     addressesEqual(selectedToken?.l2Address, CommonAddress.RobinhoodChain.VIRTUAL_CANONICAL);
 
   // Only the canonical route can carry the extra native amount (as the retryable's
-  // L2 callvalue), so skip LiFi/CCTP/OFT quotes for batches.
+  // L2 callvalue), so skip LiFi/OFT quotes for batches.
   if (isBatchTransfer) {
     return isArbitrumCanonicalTransfer ? ['arbitrum'] : [];
   }
@@ -230,22 +211,6 @@ function getPotentialRoutes({
       if (isValidLifiRoute) {
         eligibleRouteTypes.push('lifi');
       }
-    }
-
-    return eligibleRouteTypes;
-  }
-
-  if (isNativeUsdcTransfer) {
-    if (isCctpEnabled) {
-      eligibleRouteTypes.push('cctp');
-    }
-
-    if (isLifiEnabled) {
-      eligibleRouteTypes.push('lifi');
-    }
-
-    if (isDepositMode) {
-      eligibleRouteTypes.push('arbitrum');
     }
 
     return eligibleRouteTypes;
@@ -348,14 +313,6 @@ export function useRoutesUpdater() {
     if (eligibleRouteTypes.includes('oftV2')) {
       routes.push({
         type: 'oftV2',
-        amountReceived: amount,
-      });
-    }
-
-    // CCTP route data
-    if (eligibleRouteTypes.includes('cctp')) {
-      routes.push({
-        type: 'cctp',
         amountReceived: amount,
       });
     }
