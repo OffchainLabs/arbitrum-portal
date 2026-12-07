@@ -113,7 +113,15 @@ const DESTINATION_ADDRESS_DENYLIST = [
   '0x87630025E63A30eCf9Ca9d580d9D95922Fea6aF0',
 ];
 
+const outputPath = path.join(__dirname, '../../app/public/__auto-generated-denylist.json');
+
 async function main() {
+  // CI jobs that share one download set this, so each build uses the file on disk instead of
+  // fetching the token lists again
+  if (process.env.REUSE_PREBUILD_DATA === 'true' && fs.existsSync(outputPath)) {
+    return;
+  }
+
   const promises = tokenListsUrls.map((url) => axios.get<TokenList>(url));
   const tokenLists = (await Promise.all(promises)).map((res) => res.data);
   const allTokens = tokenLists.map((list) => list.tokens).flat();
@@ -149,10 +157,7 @@ async function main() {
       2,
     ) + '\n';
 
-  fs.writeFileSync(
-    path.join(__dirname, '../../app/public/__auto-generated-denylist.json'),
-    resultJson,
-  );
+  fs.writeFileSync(outputPath, resultJson);
 }
 
 main();

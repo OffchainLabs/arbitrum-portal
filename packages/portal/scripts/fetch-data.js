@@ -7,6 +7,10 @@ const https = require('https');
 
 const BACKEND_ENDPOINT = 'https://portal-data.arbitrum.io';
 
+// CI jobs that share one download set this, so each build uses the files on disk instead of
+// fetching them again
+const reuseExistingFiles = process.env.REUSE_PREBUILD_DATA === 'true';
+
 const filesToFetch = [
   '__auto-generated-projects.json',
   '__auto-generated-categories.json',
@@ -52,6 +56,11 @@ async function fetchDripProgram(publicDir) {
   const url = 'https://api.merkl.xyz/v4/programs/drip';
   const filePath = path.join(publicDir, filename);
 
+  if (reuseExistingFiles && fs.existsSync(filePath)) {
+    console.log(`♻️ Reusing existing ${filename}`);
+    return;
+  }
+
   try {
     console.log(`📥 Fetching ${filename}...`);
     const data = await fetchJson(url);
@@ -84,6 +93,11 @@ async function fetchAllData() {
   const fetchPromises = filesToFetch.map(async (filename) => {
     const url = `${BACKEND_ENDPOINT}/${filename}`;
     const filePath = path.join(publicDir, filename);
+
+    if (reuseExistingFiles && fs.existsSync(filePath)) {
+      console.log(`♻️ Reusing existing ${filename}`);
+      return;
+    }
 
     try {
       console.log(`📥 Fetching ${filename}...`);

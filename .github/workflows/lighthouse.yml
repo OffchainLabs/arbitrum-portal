@@ -24,10 +24,52 @@ env:
   INDEXER_API_URL_BY_CHAIN: ${{ secrets.INDEXER_API_URL_BY_CHAIN }}
 
 jobs:
+  # Each build fetches the portal data and the token lists in `prebuild`. With 10 runners building
+  # twice, that is hundreds of requests within seconds, and the servers sometimes reset one of
+  # them, which fails the runner. This job fetches the files once and the runners reuse them
+  fetch-data:
+    name: Fetch prebuild data
+    if: github.base_ref == 'master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install node_modules
+        uses: OffchainLabs/actions/node-modules/install@main
+        with:
+          install-command: pnpm install --frozen-lockfile
+          cache-key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+          save: false
+
+      - name: Fetch data
+        run: pnpm --filter portal fetch:data && pnpm --filter arb-token-bridge-ui generateDenylist
+
+      - name: Upload data
+        uses: actions/upload-artifact@v4
+        with:
+          # Not `lighthouse-*`, which the report job downloads as reports
+          name: prebuild-data
+          path: packages/app/public/__auto-generated-*.json
+          if-no-files-found: error
+          # "Re-run failed jobs" doesn't rerun this job, so the artifact must outlive the run
+          retention-days: 7
+
   # Runners differ in speed by up to 2 times, so each runner measures both master and the PR, and
   # the report compares the two runs of each runner
   lighthouse:
     name: Run Lighthouse (${{ matrix.run }})
+    needs: fetch-data
     # Inner stack layers target the layer below them, not master, so skip Lighthouse there
     if: github.base_ref == 'master'
     runs-on: ubuntu-4
@@ -62,8 +104,16 @@ jobs:
           restore-keys: ${{ runner.os }}-pnpm-
           save: ${{ github.ref == 'refs/heads/master' }}
 
+      - name: Download prebuild data
+        uses: actions/download-artifact@v4
+        with:
+          name: prebuild-data
+          path: packages/app/public
+
       - name: Build
         run: pnpm build
+        env:
+          REUSE_PREBUILD_DATA: 'true'
 
       # The PR side is GitHub's merge of the PR into master, so its first parent is the master
       # commit to compare with. pull_request.base.sha can be older, GitHub doesn't move it when
