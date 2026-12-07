@@ -11,7 +11,7 @@ import {
   WalletIcon,
 } from '@heroicons/react/24/outline';
 import { usePathname } from 'next/navigation';
-import { useContext, useState } from 'react';
+import { useState } from 'react';
 import { useCopyToClipboard } from 'react-use';
 import { twMerge } from 'tailwind-merge';
 
@@ -20,10 +20,9 @@ import { SafeImage } from '@/bridge/components/common/SafeImage';
 import { useAccountMenu } from '@/bridge/hooks/useAccountMenu';
 import { useArbQueryParams } from '@/bridge/hooks/useArbQueryParams';
 import { getAccountExplorerUrl } from '@/bridge/util/networks';
-import { WalletContext } from '@/bridge/wallet/WalletContext';
 import { ecosystems } from '@/bridge/wallet/ecosystems';
 import { useWalletModal } from '@/bridge/wallet/hooks/useWalletModal';
-import { useWallets } from '@/bridge/wallet/hooks/useWallets';
+import { useWalletForEcosystem, useWallets } from '@/bridge/wallet/hooks/useWallets';
 import type { WalletEcosystem, WalletHandle } from '@/bridge/wallet/types';
 
 const MENU_ITEM_BUTTON_CLASSES =
@@ -298,7 +297,7 @@ function WalletDisconnectedButton({ openConnectModal }: WalletDisconnectedButton
 }
 
 export function NavWallet() {
-  const wallets = useContext(WalletContext);
+  const wallets = { evm: useWalletForEcosystem('evm'), solana: useWalletForEcosystem('solana') };
   const { openConnectModal } = useWalletModal();
   // EVM first, as in the design
   const enabledEcosystems = (Object.keys(ecosystems) as WalletEcosystem[]).filter((ecosystem) =>
