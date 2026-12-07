@@ -133,9 +133,16 @@ jobs:
           ref: ${{ steps.base.outputs.sha }}
           path: base
 
+      # Master's build reuses the PR's data, so it fetches nothing either, and a change in the data
+      # between the two builds can't show up as a difference in the report
+      - name: Copy prebuild data to base
+        run: cp packages/app/public/__auto-generated-*.json base/packages/app/public/
+
       - name: Build base
         working-directory: base
         run: pnpm install --frozen-lockfile && pnpm build
+        env:
+          REUSE_PREBUILD_DATA: 'true'
 
       # Use the pinned Chrome for Testing, so results don't shift with runner image updates.
       # `postinstall` skips it on CI
