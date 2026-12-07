@@ -1,8 +1,9 @@
 'use client';
 
+import type FlickityInstance from 'flickity';
 import Image from 'next/image';
 import { useCallback, useRef, useState } from 'react';
-import Flickity, { FlickityOptions } from 'react-flickity-component';
+import Flickity from 'react-flickity-component';
 import { useWindowSize } from 'react-use';
 import { twMerge } from 'tailwind-merge';
 
@@ -14,10 +15,10 @@ export function LiveIncentivesProjects() {
   const { width } = useWindowSize();
   const isDraggable = width <= 768;
   const [isReady, setIsReady] = useState(false);
-  const flickityRef = useRef<Flickity | null>(null);
+  const flickityRef = useRef<FlickityInstance | null>(null);
 
   const setupFlickityRef = useCallback(
-    (carouselRef: Flickity | null) => {
+    (carouselRef: FlickityInstance | null) => {
       flickityRef.current = carouselRef;
 
       if (!flickityRef.current) return;
@@ -34,7 +35,7 @@ export function LiveIncentivesProjects() {
     return null;
   }
 
-  const carouselOptions: FlickityOptions = {
+  const carouselOptions: FlickityInstance.Options = {
     draggable: isDraggable,
     cellAlign: 'left',
     prevNextButtons: true,
@@ -46,8 +47,8 @@ export function LiveIncentivesProjects() {
     lazyLoad: true,
   };
   return (
-    <div className="flex flex-col gap-4 max-h-[285px]">
-      <div className="text-2xl flex items-center gap-2">
+    <div className="flex max-h-[285px] flex-col gap-4">
+      <div className="flex items-center gap-2 text-2xl">
         <Image src="/icons/liveIncentives.svg" alt="Live Incentives" width={24} height={24} />
         <span>Live Incentives</span>
       </div>
@@ -58,9 +59,10 @@ export function LiveIncentivesProjects() {
         options={carouselOptions}
         static
         className={twMerge(
-          'relative w-[calc(100%_+_0.75rem)] transition-opacity duration-300',
+          'relative w-[calc(100%+0.75rem)] transition-opacity duration-300',
           isReady ? '' : 'opacity-0',
-          isDraggable && '[&_.flickity-button]:hidden',
+          // important: the unlayered `.flickity-prev-next-button` display in flickity.css beats utilities
+          isDraggable && '[&_.flickity-button]:hidden!',
         )}
         flickityRef={setupFlickityRef}
       >
@@ -70,7 +72,7 @@ export function LiveIncentivesProjects() {
             key={project.slug}
             analyticsSource={'Homepage Trending Projects'}
             displayMode="spotlight"
-            className="lg:max-w-[calc(33%_-_0.5rem)] max-w-[296px] ml-3"
+            className="ml-3 max-w-[296px] lg:max-w-[calc(33%-0.5rem)]"
             lazyload={false}
           />
         ))}

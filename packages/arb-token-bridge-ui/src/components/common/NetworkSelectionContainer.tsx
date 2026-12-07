@@ -100,8 +100,8 @@ function ChainTypeInfoRow({
       className={twMerge(
         'px-5 pt-4 pb-1',
         !isOrbitGroup &&
-          'before:-mt-4 before:mb-4 before:block before:h-[1px] before:w-full before:bg-white/30',
-        isCoreGroup && 'before:h-[0px]',
+          'before:-mt-4 before:mb-4 before:block before:h-px before:w-full before:bg-white/30',
+        isCoreGroup && 'before:h-0',
       )}
     >
       <div className="flex flex-row flex-nowrap items-center justify-between">
@@ -430,7 +430,7 @@ export function NetworksPanel({
           <div style={style} className="px-5">
             <ExternalLink
               href={NOVA_MINIMIZED_STATE_LINK}
-              className="mt-2 flex items-center justify-between gap-1 whitespace-normal rounded bg-destructive/20 px-[10px] py-[15px] text-xs text-destructive"
+              className="mt-2 flex items-center justify-between gap-1 rounded bg-destructive/20 px-[10px] py-[15px] text-xs whitespace-normal text-destructive"
             >
               <span className="flex items-center gap-1">
                 <ShieldExclamationIcon className="h-4 w-4 shrink-0 text-destructive" />
@@ -475,7 +475,7 @@ export function NetworksPanel({
         showSearch={showSearch}
         isDialog
       >
-        <div className="min-h-0 h-full flex-1">
+        <div className="h-full min-h-0 flex-1">
           <AutoSizer>
             {({ height, width }) => (
               <List
@@ -558,7 +558,7 @@ export const NetworkSelectionContainer = React.memo(
           actionButtonProps={{ hidden: true }}
           isFooterHidden={true}
           className={twMerge(
-            'h-[100dvh] overflow-hidden md:h-[calc(100vh_-_220px)] md:max-h-[900px] md:max-w-[500px]',
+            'h-dvh overflow-hidden md:h-[calc(100vh-220px)] md:max-h-[900px] md:max-w-[500px]',
             embedMode && 'md:h-full',
           )}
         >

@@ -1,7 +1,7 @@
 import { Dialog, DialogBackdrop, Transition } from '@headlessui/react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { Fragment, useMemo } from 'react';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 import { useTransactionHistory } from '../../hooks/useTransactionHistory';
 import { TransactionDetailsContent } from './TransactionDetailsContent';
@@ -14,13 +14,12 @@ import {
 export const TransactionsTableDetails = () => {
   const sanitizedAddress = useTransactionHistoryAddressStore((state) => state.sanitizedAddress);
   const { txFromStore, isOpen, close, reset } = useTxDetailsStore(
-    (state) => ({
+    useShallow((state) => ({
       txFromStore: state.tx,
       isOpen: state.isOpen,
       close: state.close,
       reset: state.reset,
-    }),
-    shallow,
+    })),
   );
 
   const { isTxHashSearch } = useTxHashSearchState();
@@ -71,7 +70,7 @@ export const TransactionsTableDetails = () => {
               leaveTo="opacity-0 scale-95"
               afterLeave={reset}
             >
-              <Dialog.Panel className="h-screen w-screen transform overflow-hidden rounded border border-white/10 bg-dark p-4 text-left align-middle shadow shadow-white/10 transition-all sm:h-auto sm:w-full sm:max-w-[488px]">
+              <Dialog.Panel className="h-screen w-screen transform overflow-hidden rounded border border-white/10 bg-dark p-4 text-left align-middle shadow-sm shadow-white/10 transition-all sm:h-auto sm:w-full sm:max-w-[488px]">
                 <Dialog.Title
                   className="mb-4 flex items-center justify-between text-lg font-light text-white"
                   as="h3"

@@ -2,7 +2,7 @@ import { Tab } from '@headlessui/react';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 import { useForceFetchReceived, useTransactionHistory } from '../../hooks/useTransactionHistory';
 import { MergedTransaction } from '../../state/app/state';
@@ -77,11 +77,10 @@ export function TransactionHistorySearchResults() {
         !addressesEqual(tx.destination, connectedAddress),
     );
   const { forceFetchReceived, setForceFetchReceived } = useForceFetchReceived(
-    (state) => ({
+    useShallow((state) => ({
       forceFetchReceived: state.forceFetchReceived,
       setForceFetchReceived: state.setForceFetchReceived,
-    }),
-    shallow,
+    })),
   );
   const searchError = useTransactionHistoryAddressStore((state) => state.searchError);
   const txHistoryAddress = useTransactionHistoryAddressStore((state) => state.sanitizedAddress);
@@ -181,7 +180,7 @@ export function TransactionHistorySearchResults() {
         {isForeignTxHashResult ? (
           // replaces the claim reminder: it addresses the connected wallet,
           // which this searched transaction does not belong to
-          <div className="mb-3 mt-3 w-full rounded border-x-0 border-white/30 bg-orange-dark px-3 py-2 text-left text-sm text-white sm:border md:mt-0">
+          <div className="mt-3 mb-3 w-full rounded border-x-0 border-white/30 bg-orange-dark px-3 py-2 text-left text-sm text-white sm:border md:mt-0">
             <div className="flex space-x-2">
               <ExclamationTriangleIcon width={20} className="shrink-0" />
               <span>The searched transaction does not belong to your connected wallet.</span>

@@ -182,7 +182,7 @@ export const DyorChecklist = ({
           'linear-gradient(163deg, rgba(29,63,112,1) 0%, rgba(91,101,147,1) 26%, rgba(91,53,103,1) 40%, rgba(40,52,115,1) 60%, rgba(126,91,212,1) 84%, rgba(135,64,64,1) 100%)',
       }}
     >
-      <div className="absolute left-0 top-0 z-10 h-full w-full bg-black/60 backdrop-blur-lg" />
+      <div className="absolute top-0 left-0 z-10 h-full w-full bg-black/60 backdrop-blur-lg" />
 
       <div className="z-20 mb-2 flex flex-col gap-2">
         <div className="flex items-start gap-2 text-xl">
@@ -257,7 +257,7 @@ export const DyorChecklist = ({
                         htmlFor={check.id}
                         className="group flex cursor-pointer items-start gap-4 rounded-md p-1 px-3 text-left font-light text-white peer-checked:text-white lg:gap-4"
                       >
-                        <span className="mt-[2px] flex items-center justify-center rounded-[3px] border border-white bg-black p-[3px] lg:p-[1px]">
+                        <span className="mt-[2px] flex items-center justify-center rounded-[3px] border border-white bg-black p-[3px] lg:p-px">
                           <CheckIcon className="checkIcon invisible h-4 w-4 stroke-black stroke-[3px] lg:h-3 lg:w-3" />
                         </span>
                         <span className="text-sm">{check.title}</span>
@@ -272,7 +272,7 @@ export const DyorChecklist = ({
 
       <Link
         href="/bookmarks?myAppsView=dyor"
-        className="self-end justify-self-end underline underline-offset-4	"
+        className="self-end justify-self-end underline underline-offset-4"
       >
         See all DYOR projects
       </Link>

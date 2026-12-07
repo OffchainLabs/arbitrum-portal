@@ -46,11 +46,11 @@ export const CategoryHeaderRow = ({
       className="flex w-full cursor-pointer items-center justify-between lg:pointer-events-none"
       onClick={toggleExpansion}
     >
-      <span className="font-medium leading-6">{category.title}</span>
+      <span className="leading-6 font-medium">{category.title}</span>
       <div className="flex items-center justify-center gap-1">
         {showResetButton && (
           <button
-            className="flex items-center justify-center gap-1 rounded-full bg-white px-2 py-1 text-xs text-black hover:bg-black hover:text-white [&>svg]:hover:stroke-cyan"
+            className="flex items-center justify-center gap-1 rounded-full bg-white px-2 py-1 text-xs text-black hover:bg-black hover:text-white hover:[&>svg]:stroke-cyan"
             onClick={resetFilters}
           >
             {isEverySubcategorySelected ? 'All' : selectedSubcategoriesCount}

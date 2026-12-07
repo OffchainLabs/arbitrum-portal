@@ -1,6 +1,6 @@
 import { BigNumber, constants, utils } from 'ethers';
 import { useMemo } from 'react';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 import { defaultErc20Decimals } from '../../../defaults';
 import { useGasSummary } from '../../../hooks/TransferPanel/useGasSummary';
@@ -11,8 +11,14 @@ import { useNetworksRelationship } from '../../../hooks/useNetworksRelationship'
 import { useSelectedToken } from '../../../hooks/useSelectedToken';
 import { addressesEqual } from '../../../util/AddressUtils';
 import { NOVA_MAX_ETH_DEPOSIT_AMOUNT, isNovaDestination } from '../../../util/NovaUtils';
+import { getEcosystemConfig } from '../../../wallet/ecosystems/getEcosystemConfig';
+import { getWalletEcosystem } from '../../../wallet/getWalletEcosystem';
 import { getSelectedRouteContext, useRouteStore } from '../hooks/useRouteStore';
 import { useNativeCurrencyBalances } from './useNativeCurrencyBalances';
+
+function subtractReserve(balance: BigNumber, sourceChainId: number) {
+  return balance.sub(BigNumber.from(getEcosystemConfig(sourceChainId).nativeCurrencyReserve));
+}
 
 export function getLifiMaxAmount({
   balance,
@@ -37,10 +43,10 @@ export function getLifiMaxAmount({
 
   const bufferedGasCost = sumSourceTokenCosts(route.gas).mul(14).div(10);
   const feeCost = sumSourceTokenCosts(route.fee);
-  const totalCost = bufferedGasCost.add(feeCost);
-  const maxAmount = balance.gt(totalCost) ? balance.sub(totalCost) : balance;
+  const maxAmount = subtractReserve(balance, sourceChainId).sub(bufferedGasCost).sub(feeCost);
 
-  return utils.formatUnits(maxAmount, decimals);
+  // A balance that can't cover the costs shows the insufficient gas error
+  return utils.formatUnits(maxAmount.gt(0) ? maxAmount : balance, decimals);
 }
 
 export function useMaxAmount() {
@@ -50,7 +56,7 @@ export function useMaxAmount() {
   const { childChain, isDepositMode } = useNetworksRelationship(networks);
   const nativeCurrency = useNativeCurrency({ chainId: childChain.id });
   const { balanceDecimals: nativeCurrencyDecimalsOnSourceChain } = useNativeCurrencyForTransfer();
-  const selectedRouteContext = useRouteStore((state) => getSelectedRouteContext(state), shallow);
+  const selectedRouteContext = useRouteStore(useShallow((state) => getSelectedRouteContext(state)));
 
   const { estimatedParentChainGasFees, estimatedChildChainGasFees } = useGasSummary();
 
@@ -76,6 +82,19 @@ export function useMaxAmount() {
         sourceChainId: networks.sourceChain.id,
         route: selectedRouteContext,
       });
+    }
+
+    // Non-EVM chains, such as Solana, have no gas estimate until a route is quoted. EVM chains,
+    // LiFi-only ones included, use the gas estimate below
+    if (getWalletEcosystem(networks.sourceChain.id) !== 'evm') {
+      const { gasBufferBeforeQuote } = getEcosystemConfig(networks.sourceChain.id);
+      const maxAmount = subtractReserve(nativeCurrencySourceBalance, networks.sourceChain.id).sub(
+        BigNumber.from(gasBufferBeforeQuote),
+      );
+      return utils.formatUnits(
+        maxAmount.gt(0) ? maxAmount : nativeCurrencySourceBalance,
+        nativeCurrencyDecimalsOnSourceChain,
+      );
     }
 
     if (nativeCurrency.isCustom && isDepositMode) {

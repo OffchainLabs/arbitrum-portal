@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchDepositsFromSubgraph } from '../fetchDepositsFromSubgraph';
+import { fetchDepositsFromIndexer } from '../fetchDepositsFromIndexer';
 
 const query = {
   sender: '0x5d64a0fd6af0d76a7ed189d4061ffa6823fbf97e',
@@ -22,7 +22,7 @@ function stubResponse(data: unknown[]) {
   return fetchMock;
 }
 
-describe.sequential('fetchDepositsFromSubgraph', () => {
+describe.sequential('fetchDepositsFromIndexer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -30,7 +30,7 @@ describe.sequential('fetchDepositsFromSubgraph', () => {
   it('returns an empty history response', async () => {
     stubResponse([]);
 
-    await expect(fetchDepositsFromSubgraph(query)).resolves.toEqual([]);
+    await expect(fetchDepositsFromIndexer(query)).resolves.toEqual([]);
   });
 
   it('returns deposits from the bridge-history API', async () => {
@@ -40,7 +40,7 @@ describe.sequential('fetchDepositsFromSubgraph', () => {
     ];
     const fetchMock = stubResponse(deposits);
 
-    await expect(fetchDepositsFromSubgraph(query)).resolves.toEqual(deposits);
+    await expect(fetchDepositsFromIndexer(query)).resolves.toEqual(deposits);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/deposits?');
   });
@@ -48,9 +48,9 @@ describe.sequential('fetchDepositsFromSubgraph', () => {
   it('does not request an empty block range', async () => {
     const fetchMock = stubResponse([]);
 
-    await expect(
-      fetchDepositsFromSubgraph({ ...query, fromBlock: query.toBlock }),
-    ).resolves.toEqual([]);
+    await expect(fetchDepositsFromIndexer({ ...query, fromBlock: query.toBlock })).resolves.toEqual(
+      [],
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

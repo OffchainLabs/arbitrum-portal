@@ -3,7 +3,7 @@ import { ChevronDownIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outlin
 import { useCallback, useEffect } from 'react';
 import { twMerge } from 'tailwind-merge';
 import { create } from 'zustand';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 import { Tooltip } from '@/app/components/common/Tooltip';
 
@@ -88,11 +88,10 @@ export const useTransactionHistoryAddressStore = create<TransactionHistoryAddres
  */
 export function useTxHashSearchState() {
   const { searchMode, sanitizedTxHash } = useTransactionHistoryAddressStore(
-    (state) => ({
+    useShallow((state) => ({
       searchMode: state.searchMode,
       sanitizedTxHash: state.sanitizedTxHash,
-    }),
-    shallow,
+    })),
   );
 
   const isTxHashSearch = searchMode === 'txHash' && typeof sanitizedTxHash !== 'undefined';
@@ -120,7 +119,7 @@ export function TransactionHistorySearchBar() {
     setSearchMode,
     setSearchError,
   } = useTransactionHistoryAddressStore(
-    (state) => ({
+    useShallow((state) => ({
       address: state.address,
       searchMode: state.searchMode,
       searchError: state.searchError,
@@ -131,8 +130,7 @@ export function TransactionHistorySearchBar() {
       setSanitizedTxHash: state.setSanitizedTxHash,
       setSearchMode: state.setSearchMode,
       setSearchError: state.setSearchError,
-    }),
-    shallow,
+    })),
   );
   const {
     sourceWallet: {
@@ -221,7 +219,7 @@ export function TransactionHistorySearchBar() {
   return (
     <div className="mb-4 flex flex-col items-stretch gap-2 pr-4 md:flex-row md:justify-between md:pr-0">
       <div className="flex items-center gap-2">
-        <span className="whitespace-nowrap text-sm font-light text-white/60">
+        <span className="text-sm font-light whitespace-nowrap text-white/60">
           Showing history for:
         </span>
         <TransactionHistoryChainFilter />
@@ -241,7 +239,7 @@ export function TransactionHistorySearchBar() {
       >
         <Listbox value={searchMode} onChange={handleSearchModeChange}>
           <ListboxButton
-            className="arb-hover flex shrink-0 select-none items-center gap-1 text-sm tracking-[-0.28px]"
+            className="arb-hover flex shrink-0 items-center gap-1 text-sm tracking-[-0.28px] select-none"
             aria-label="Transaction history search mode"
           >
             {searchModeConfig[searchMode].label}
@@ -256,13 +254,13 @@ export function TransactionHistorySearchBar() {
             // menu; width 0 is ignored for the browser's auto style
             // spans border to divider: button width plus the 10px field padding on the
             // left and the 10px gap on the right, shifted to the field's left edge
-            className="z-20 w-[calc(var(--button-width)+20px)] overflow-hidden rounded-[10px] border border-gray-dark bg-gray-1 py-1 text-sm font-light text-white [--anchor-offset:-10px] [outline-style:none]"
+            className="z-20 w-[calc(var(--button-width)+20px)] overflow-hidden rounded-[10px] border border-gray-dark bg-gray-1 py-1 text-sm font-light text-white outline-none [--anchor-offset:-10px]"
           >
             {(Object.keys(searchModeConfig) as TransactionHistorySearchMode[]).map((mode) => (
               <ListboxOption
                 key={mode}
                 value={mode}
-                className="cursor-pointer whitespace-nowrap px-[10px] py-2 data-[focus]:bg-white/10 data-[selected]:bg-white/20"
+                className="cursor-pointer px-[10px] py-2 whitespace-nowrap data-focus:bg-white/10 data-selected:bg-white/20"
               >
                 {searchModeConfig[mode].label}
               </ListboxOption>
@@ -275,7 +273,7 @@ export function TransactionHistorySearchBar() {
           content={searchModeConfig[searchMode].tooltip}
           wrapperClassName="block h-full w-full"
           contentProps={{
-            className: 'w-auto whitespace-normal break-words',
+            className: 'w-auto whitespace-normal wrap-break-word',
             style: {
               // Limit the tooltip width to 80% of the input width
               maxWidth: 'calc(var(--radix-popper-anchor-width) * 0.8)',
@@ -297,8 +295,9 @@ export function TransactionHistorySearchBar() {
                 ? 'Transaction history transaction hash input'
                 : 'Transaction history wallet address input'
             }
-            // focus-visible:outline-0 beats the global white input outline; the form shows focus
-            className="h-full w-full bg-transparent text-sm font-light tracking-[-0.28px] outline-none focus-visible:outline-0 placeholder:text-white/50"
+            // the form shows focus; important because the global `input:focus-visible` outline in
+            // app.css is unlayered and beats Tailwind's utilities layer
+            className="h-full w-full bg-transparent text-sm font-light tracking-[-0.28px] outline-hidden placeholder:text-white/50 focus-visible:outline-0!"
             // stop password managers from autofilling
             data-1p-ignore
             data-lpignore="true"

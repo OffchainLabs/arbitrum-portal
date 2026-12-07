@@ -10,6 +10,13 @@ catalog:
   # next. Two copies break vi.mock('next/navigation'). Bump the version here: packages use
   # `catalog:` and the override below follows it.
   next: 16.4.6
+  # Must match wagmi's @wagmi/core. The app and bridge use `catalog:`, and the appkit adapter
+  # override below follows it.
+  '@wagmi/core': 2.22.1
+  # Used by several packages. Bump the version here, packages use `catalog:`.
+  posthog-js: ^1.438.13
+  zod: ^4.6.7
+  zustand: ^5.0.15
 
 overrides:
   # Keeps synpress (^1.37.0) and next's peer on the catalog version, see `catalog` above.
@@ -21,8 +28,6 @@ overrides:
   '@babel/runtime': 7.26.10
   'form-data': 4.0.6
   'axios': 1.20.0
-  '@eslint/plugin-kit': 0.3.4
-  '@humanfs/node': 0.16.8
   '@types/react': 19.3.0
   '@types/react-dom': 19.3.0
   '@types/node': 22.19.19
@@ -33,15 +38,13 @@ overrides:
   'lodash-es': 4.18.1
   'sha.js': 2.4.12
   'bn.js': 5.2.3
-  'flatted': 3.4.2
   'defu': 6.1.6
   'brace-expansion': 1.1.21
-  '@typescript-eslint/eslint-plugin': 8.59.3
-  '@typescript-eslint/parser': 8.59.3
   # Keeps the next peer of next-query-params and @offchainlabs/cobalt on the catalog version, see `catalog` above.
   next: 'catalog:'
-  '@reown/appkit-adapter-wagmi>@wagmi/core': 2.22.1
-  'eslint-plugin-react-hooks': 7.1.1
+  # The adapter asks for @wagmi/core 3, while wagmi 2 needs 2.x. Two copies give two wagmi
+  # configs, so its peer follows the catalog version.
+  '@reown/appkit-adapter-wagmi>@wagmi/core': 'catalog:'
   'utf-8-validate': 6.0.6
   'hono': 4.13.18
   'sharp': 0.35.5
@@ -52,10 +55,9 @@ overrides:
   'vite@>=7.0.0 <7.3.7': 7.3.7
   'vite@>=6.0.0 <6.4.4': 6.4.4
   'esbuild': 0.28.1
-  'sucrase>glob': 10.5.0
-  'test-exclude>glob': 10.5.0
-  'ws@>=8.0.0 <8.21.0': 8.21.0
-  'ws@>=7.0.0 <7.5.11': 7.5.11
+  'ws@>=8.0.0 <8.23.0': 8.23.0
+  'ws@>=7.0.0 <7.5.14': 7.5.14
+  'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
   'zod@>=4.0.0 <4.6.6': 4.6.7
   # satori pins fflate 0.7.3 exactly (GHSA-px8p). 0.7.5 is the patch release of the same minor.
   'satori>fflate': 0.7.5
@@ -65,7 +67,8 @@ overrides:
   'socket.io-parser': 4.2.7
   'browserslist': 4.28.8
   'bitcoinjs-lib': 7.0.5
-  'postcss-selector-parser': 6.1.4
+  # posthog-js accepts ^3.4.13. 3.5.0 is the first release patched for GHSA-hrxw-jjj6-2g2j.
+  'dompurify': 3.5.1
   # Scoped to query-string@9 only: 0.5.x is ESM-only, and the CJS query-string@5
   # copy (synpress) `require()`s it. See audit-ci.jsonc.
   'query-string@9>decode-uri-component': 0.5.1
@@ -78,6 +81,7 @@ overrides:
   '@synthetixio/synpress>@types/testing-library__cypress': '-'
   '@synthetixio/synpress>cypress-wait-until': '-'
   '@synthetixio/synpress>etherscan-api': '-'
+  '@synthetixio/synpress>babel-plugin-istanbul': '-'
 
 autoInstallPeers: true
 shamefullyHoist: true
@@ -95,6 +99,7 @@ resolvePeersFromWorkspaceRoot: true
 
 # Only allow build scripts for explicitly trusted packages.
 allowBuilds:
+  '@parcel/watcher': false
   '@reown/appkit': true
   bigint-buffer: false
   bufferutil: true
@@ -104,7 +109,6 @@ allowBuilds:
   keccak: true
   protobufjs: true
   sharp: true
-  unrs-resolver: true
   utf-8-validate: true
 
 # Block transitive dependencies from using exotic sources (git repos, tarball URLs).
@@ -127,7 +131,6 @@ trustPolicyExclude:
   - '@noble/curves@1.8.0'
   - '@noble/hashes@1.7.0'
   - '@reduxjs/toolkit@2.9.2'
-  - 'eslint-import-resolver-typescript@3.10.1'
   - 'react-redux@9.2.0'
   - 'reselect@5.1.1'
   - 'semver@5.7.2'

@@ -142,8 +142,8 @@ export function Dialog(props: DialogProps) {
         transition
         className={twMerge(
           'fixed inset-0 bg-black opacity-80 transition-opacity',
-          'data-[closed]:opacity-0 data-[enter]:duration-400 data-[enter]:ease-out',
-          'data-[leave]:duration-200 data-[leave]:ease-in',
+          'data-closed:opacity-0 data-enter:duration-400 data-enter:ease-out',
+          'data-leave:duration-200 data-leave:ease-in',
         )}
         aria-hidden="true"
       />
@@ -151,8 +151,8 @@ export function Dialog(props: DialogProps) {
         transition
         className={twMerge(
           'z-10 flex max-h-screen w-screen scale-100 flex-col overflow-y-auto border border-gray-dark bg-gray-1 opacity-100 transition-[transform_opacity] md:max-w-[727px] md:rounded',
-          'data-[closed]:scale-95 data-[closed]:opacity-0 data-[enter]:duration-400 data-[enter]:ease-out',
-          'data-[leave]:duration-200 data-[leave]:ease-in',
+          'data-closed:scale-95 data-closed:opacity-0 data-enter:duration-400 data-enter:ease-out',
+          'data-leave:duration-200 data-leave:ease-in',
           embedMode && 'border-0 bg-widget-background',
           className,
         )}
@@ -181,7 +181,7 @@ export function Dialog(props: DialogProps) {
                 />
               ) : (
                 <XMarkIcon
-                  className="arb-hover h-7 w-7 p-1 text-gray-7 bg-white/5 rounded-sm"
+                  className="arb-hover h-7 w-7 rounded-sm bg-white/5 p-1 text-gray-7"
                   aria-label="Close Dialog"
                 />
               )}
@@ -192,14 +192,14 @@ export function Dialog(props: DialogProps) {
         <div className="px-6">{props.children}</div>
 
         {!isFooterHidden && (
-          <div className="mt-auto flex flex-row justify-between gap-2 h-12 m-6">
+          <div className="m-6 mt-auto flex h-12 flex-row justify-between gap-2">
             {closeable && (
               <Button
                 ref={cancelButtonRef}
                 variant="tertiary"
                 onClick={() => handleClose(false)}
                 aria-label={props.cancelButtonTitle || 'Dialog Cancel'}
-                className="text-white w-full h-full text-center"
+                className="h-full w-full text-center text-white"
                 {...(props.cancelButtonProps || {})}
               >
                 {props.cancelButtonTitle || 'Cancel'}
@@ -210,7 +210,7 @@ export function Dialog(props: DialogProps) {
               onClick={() => handleClose(true)}
               {...(props.actionButtonProps || {})}
               aria-label={props.actionButtonTitle || 'Dialog Continue'}
-              className="w-full bg-white text-black text-center h-full border-none"
+              className="h-full w-full border-none bg-white text-center text-black"
             >
               {props.actionButtonTitle || 'Continue'}
             </Button>
