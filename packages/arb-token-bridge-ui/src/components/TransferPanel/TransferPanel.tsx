@@ -61,14 +61,13 @@ import { logger } from '../../util/logger';
 import { getNetworkName, isNetwork } from '../../util/networks';
 import { normalizeTimestamp } from '../../util/normalizeTimestamp';
 import { isOnrampFeatureEnabled } from '../../util/queryParamUtils';
-import { useWalletContext } from '../../wallet/WalletContext';
 import {
   getEcosystemConfig,
   getNativeTokenAddress,
 } from '../../wallet/ecosystems/getEcosystemConfig';
 import { getSigners } from '../../wallet/getSigners';
 import { useRefreshTokenBalances } from '../../wallet/hooks/useTokenBalances';
-import { useWallets } from '../../wallet/hooks/useWallets';
+import { useWallets, useWalletForEcosystem } from '../../wallet/hooks/useWallets';
 import { useAppContextActions } from '../App/AppContext';
 import { highlightTransactionHistoryDisclaimer } from '../TransactionHistory/TransactionHistoryDisclaimer';
 import { addDepositToCache } from '../TransactionHistory/helpers';
@@ -173,7 +172,7 @@ export function TransferPanel() {
 
   const isTrustWalletConnection = useIsTrustWalletConnection();
 
-  const { signer: evmSigner } = useWalletContext('evm');
+  const { signer: evmSigner } = useWalletForEcosystem('evm');
   const wagmiConfig = useConfig();
 
   const { setTransferring } = useAppContextActions();

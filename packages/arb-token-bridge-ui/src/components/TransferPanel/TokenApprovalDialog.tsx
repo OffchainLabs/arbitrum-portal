@@ -22,8 +22,7 @@ import {
   fetchErc20ParentChainGatewayAddress,
 } from '../../util/TokenUtils';
 import { getExplorerUrl, isNetwork } from '../../util/networks';
-import { useWalletContext } from '../../wallet/WalletContext';
-import { useWallets } from '../../wallet/hooks/useWallets';
+import { useWallets, useWalletForEcosystem } from '../../wallet/hooks/useWallets';
 import { Checkbox } from '../common/Checkbox';
 import { Dialog, UseDialogProps } from '../common/Dialog';
 import { ExternalLink } from '../common/ExternalLink';
@@ -55,7 +54,7 @@ export function TokenApprovalDialog(props: TokenApprovalDialogProps) {
   const { isEthereumMainnet, isTestnet } = isNetwork(parentChain.id);
   const gasPrice = useGasPrice({ chainId: sourceChain.id });
   const chainId = useChainId();
-  const { signer: evmSigner } = useWalletContext('evm');
+  const { signer: evmSigner } = useWalletForEcosystem('evm');
   const selectedRoute = useRouteStore((state) => state.selectedRoute);
   const isCctp = selectedRoute === 'cctp';
   const isOft = selectedRoute === 'oftV2';

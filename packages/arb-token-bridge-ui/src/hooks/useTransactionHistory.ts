@@ -81,8 +81,8 @@ import {
   mapTokenWithdrawalFromEventLogsToL2ToL1EventResult,
   mapWithdrawalFromIndexerToL2ToL1EventResult,
 } from '../util/withdrawals/helpers';
-import { useWalletContext } from '../wallet/WalletContext';
 import { ecosystems } from '../wallet/ecosystems';
+import { useWalletForEcosystem } from '../wallet/hooks/useWallets';
 import { AssetType, L2ToL1EventResultPlus, WithdrawalInitiated } from './arbTokenBridge.types';
 import { canFetchTransactionHistory } from './canFetchTransactionHistory';
 import { useAccountType } from './useAccountType';
@@ -679,7 +679,7 @@ const useTransactionHistoryWithoutStatuses = (
   address: Address | undefined,
   chainFilter: TxHistoryChainFilter,
 ) => {
-  const { account } = useWalletContext('evm');
+  const { account } = useWalletForEcosystem('evm');
   const [isTestnetMode] = useIsTestnetMode();
   const evmAddress = address && ecosystems.evm.address.isValid(address) ? address : undefined;
   const { accountType, isLoading: isLoadingAccountType } = useAccountType(evmAddress ?? '');
@@ -1051,7 +1051,7 @@ export const useTransactionHistory = (
   const address = isTxHashSearch ? undefined : searchedAddress;
   const runFetcher = !isTxHashSearch && runFetcherProp;
   const [isTestnetMode] = useIsTestnetMode();
-  const { account } = useWalletContext('evm');
+  const { account } = useWalletForEcosystem('evm');
   const { connector } = useAccount();
   const wagmiConfig = useConfig();
   const connectedAddress = account.address;

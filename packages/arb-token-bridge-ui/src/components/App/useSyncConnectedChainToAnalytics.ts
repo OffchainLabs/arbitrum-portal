@@ -7,7 +7,7 @@ import { useNetworks } from '../../hooks/useNetworks';
 import { useNetworksRelationship } from '../../hooks/useNetworksRelationship';
 import { trackEvent } from '../../util/AnalyticsUtils';
 import { rpcURLs } from '../../util/networks';
-import { useWalletContext } from '../../wallet/WalletContext';
+import { useWalletForEcosystem } from '../../wallet/hooks/useWallets';
 
 /** given our RPC url, sanitize it before logging to Sentry, to only pass the url and not the keys */
 function getBaseUrl(url: string | undefined): string | null {
@@ -29,7 +29,7 @@ export function useSyncConnectedChainToAnalytics() {
   const { parentChain, childChain } = useNetworksRelationship(networks);
   const { isConnected } = useAccount();
   const { walletInfo } = useWalletInfo('eip155');
-  const solanaWallet = useWalletContext('solana');
+  const solanaWallet = useWalletForEcosystem('solana');
   const solanaWalletName = solanaWallet.account.walletInfo?.name;
 
   useEffect(() => {
