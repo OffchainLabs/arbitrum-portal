@@ -154,12 +154,14 @@ export default defineConfig({
       rules: { 'no-console': 'off' },
     },
     {
-      // The wallet module provides the context, and tests render its provider
+      // The only files that read WalletContext: the provider, the wallet hooks, and the test
+      // wrappers that render the provider
       files: [
-        'packages/arb-token-bridge-ui/src/wallet/**',
-        'packages/arb-token-bridge-ui/src/test-utils/**',
-        '**/*.test.ts',
-        '**/*.test.tsx',
+        'packages/arb-token-bridge-ui/src/wallet/WalletProvider.tsx',
+        'packages/arb-token-bridge-ui/src/wallet/hooks/useWallets.ts',
+        'packages/arb-token-bridge-ui/src/test-utils/wallet-test-wrapper.tsx',
+        'packages/arb-token-bridge-ui/src/test-utils/integration-test-wrapper.tsx',
+        'packages/arb-token-bridge-ui/src/hooks/useBalanceOnDestinationChain.test.ts',
       ],
       rules: { 'no-restricted-imports': 'off' },
     },
