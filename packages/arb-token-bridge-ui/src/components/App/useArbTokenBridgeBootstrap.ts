@@ -5,7 +5,7 @@ import { useNetworks } from '../../hooks/useNetworks';
 import { useNetworksRelationship } from '../../hooks/useNetworksRelationship';
 import { useActions } from '../../state';
 import { getProviderForChainId } from '../../token-bridge-sdk/utils';
-import { getEcosystemConfig } from '../../wallet/ecosystems/getEcosystemConfig';
+import { getWalletEcosystem } from '../../wallet/getWalletEcosystem';
 
 export function useArbTokenBridgeBootstrap(): TokenBridgeParams | null {
   const actions = useActions();
@@ -14,11 +14,9 @@ export function useArbTokenBridgeBootstrap(): TokenBridgeParams | null {
   const [tokenBridgeParams, setTokenBridgeParams] = useState<TokenBridgeParams | null>(null);
   const nextTokenBridgeParams = useMemo<TokenBridgeParams | null>(
     () => {
-      // LiFi-only chains have no Arbitrum token bridge to set up
-      if (
-        getEcosystemConfig(parentChain.id).isLifiOnly ||
-        getEcosystemConfig(childChain.id).isLifiOnly
-      ) {
+      // The token bridge store reads both chains through EVM providers, so it can't load for a pair
+      // across ecosystems. It still loads for an EVM chain that only LiFi reaches
+      if (getWalletEcosystem(parentChain.id) !== getWalletEcosystem(childChain.id)) {
         return null;
       }
 

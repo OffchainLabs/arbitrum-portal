@@ -31,10 +31,10 @@ export const updateAdditionalDepositData = async (depositTx: Transaction): Promi
   // fetch timestamp creation date
   let timestampCreated = new Date().toISOString();
   if (depositTx.timestampCreated) {
-    // if timestamp is already there in Subgraphs, take it from there
+    // if timestamp is already in the indexer result, take it from there
     timestampCreated = String(normalizeTimestamp(depositTx.timestampCreated));
   } else if (depositTx.blockNumber) {
-    // if timestamp not in subgraph, fallback to onchain data
+    // if timestamp not in the indexer result, fallback to onchain data
     timestampCreated = String(
       normalizeTimestamp((await parentProvider.getBlock(depositTx.blockNumber)).timestamp),
     );
@@ -44,7 +44,7 @@ export const updateAdditionalDepositData = async (depositTx: Transaction): Promi
   // we need to make sure it has the updated timestamp no matter what
   depositTx.timestampCreated = timestampCreated;
 
-  const { isClassic } = depositTx; // isClassic is known before-hand from subgraphs
+  const { isClassic } = depositTx; // isClassic is known before-hand from the indexer
 
   const { parentToChildMsg } = await getParentToChildMessageDataFromParentTxHash({
     depositTxId: depositTx.txID,
@@ -257,7 +257,7 @@ const updateTokenDepositStatusData = async ({
     timestampCreated,
   };
 
-  // fallback to on-chain token information if subgraph doesn't have it
+  // fallback to on-chain token information if the indexer doesn't have it
   const { tokenAddress, assetName } = updatedDepositTx;
   if (!assetName && tokenAddress) {
     const { symbol } = await fetchErc20Data({
@@ -373,7 +373,7 @@ export const getParentToChildMessageDataFromParentTxHash = async ({
   depositTxId,
   parentProvider,
   childProvider,
-  isClassic, // optional: if we already know if tx is classic (eg. through subgraph) then no need to re-check in this fn
+  isClassic, // optional: if we already know if tx is classic (eg. through the indexer) then no need to re-check in this fn
 }: {
   depositTxId: string;
   parentProvider: Provider;

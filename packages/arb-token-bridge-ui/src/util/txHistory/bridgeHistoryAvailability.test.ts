@@ -7,18 +7,18 @@ async function importFetchersWithIndexedChainsStubbed(indexedChainIds: string) {
   vi.stubEnv('NEXT_PUBLIC_INDEXER_CHILD_CHAIN_IDS', indexedChainIds);
 
   const [deposits, customDestination, withdrawals] = await Promise.all([
-    import('../deposits/fetchDepositsFromSubgraph'),
-    import('../deposits/fetchEthDepositsToCustomDestinationFromSubgraph'),
-    import('../withdrawals/fetchWithdrawalsFromSubgraph'),
+    import('../deposits/fetchDepositsFromIndexer'),
+    import('../deposits/fetchEthDepositsToCustomDestinationFromIndexer'),
+    import('../withdrawals/fetchWithdrawalsFromIndexer'),
   ]);
 
   return [
-    ['fetchDepositsFromSubgraph', deposits.fetchDepositsFromSubgraph],
+    ['fetchDepositsFromIndexer', deposits.fetchDepositsFromIndexer],
     [
-      'fetchEthDepositsToCustomDestinationFromSubgraph',
-      customDestination.fetchEthDepositsToCustomDestinationFromSubgraph,
+      'fetchEthDepositsToCustomDestinationFromIndexer',
+      customDestination.fetchEthDepositsToCustomDestinationFromIndexer,
     ],
-    ['fetchWithdrawalsFromSubgraph', withdrawals.fetchWithdrawalsFromSubgraph],
+    ['fetchWithdrawalsFromIndexer', withdrawals.fetchWithdrawalsFromIndexer],
   ] as const;
 }
 

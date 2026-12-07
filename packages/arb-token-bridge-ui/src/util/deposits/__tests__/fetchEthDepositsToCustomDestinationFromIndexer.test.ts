@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchEthDepositsToCustomDestinationFromSubgraph } from '../fetchEthDepositsToCustomDestinationFromSubgraph';
+import { fetchEthDepositsToCustomDestinationFromIndexer } from '../fetchEthDepositsToCustomDestinationFromIndexer';
 
 const query = {
   sender: '0x5d64a0fd6af0d76a7ed189d4061ffa6823fbf97e',
@@ -22,7 +22,7 @@ function stubResponse(data: unknown[]) {
   return fetchMock;
 }
 
-describe.sequential('fetchEthDepositsToCustomDestinationFromSubgraph', () => {
+describe.sequential('fetchEthDepositsToCustomDestinationFromIndexer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -30,7 +30,7 @@ describe.sequential('fetchEthDepositsToCustomDestinationFromSubgraph', () => {
   it('returns an empty history response', async () => {
     stubResponse([]);
 
-    await expect(fetchEthDepositsToCustomDestinationFromSubgraph(query)).resolves.toEqual([]);
+    await expect(fetchEthDepositsToCustomDestinationFromIndexer(query)).resolves.toEqual([]);
   });
 
   it('returns custom-destination deposits from the bridge-history API', async () => {
@@ -40,7 +40,7 @@ describe.sequential('fetchEthDepositsToCustomDestinationFromSubgraph', () => {
     ];
     const fetchMock = stubResponse(deposits);
 
-    await expect(fetchEthDepositsToCustomDestinationFromSubgraph(query)).resolves.toEqual(deposits);
+    await expect(fetchEthDepositsToCustomDestinationFromIndexer(query)).resolves.toEqual(deposits);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/eth-deposits-custom-destination?');
   });
@@ -49,7 +49,7 @@ describe.sequential('fetchEthDepositsToCustomDestinationFromSubgraph', () => {
     const fetchMock = stubResponse([]);
 
     await expect(
-      fetchEthDepositsToCustomDestinationFromSubgraph({ ...query, fromBlock: query.toBlock }),
+      fetchEthDepositsToCustomDestinationFromIndexer({ ...query, fromBlock: query.toBlock }),
     ).resolves.toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });

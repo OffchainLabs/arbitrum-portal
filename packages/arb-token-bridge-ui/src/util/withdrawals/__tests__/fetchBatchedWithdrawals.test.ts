@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { fetchWithdrawalsInBatches } from '../../../hooks/useTransactionHistory';
 import * as addressUtils from '../../AddressUtils';
-import { fetchLatestIndexedBlockNumber } from '../../SubgraphUtils';
+import { fetchLatestIndexedBlockNumber } from '../../IndexerUtils';
 import { initializeBridgeNetworks } from '../../networks';
 import * as fetchModule from '../fetchWithdrawals';
 import { getQueryCoveringClassicAndNitroWithResults } from './fetchWithdrawalsTestHelpers';
 
-vi.mock('../../SubgraphUtils', () => ({
+vi.mock('../../IndexerUtils', () => ({
   fetchLatestIndexedBlockNumber: vi.fn().mockResolvedValue(123),
 }));
 
