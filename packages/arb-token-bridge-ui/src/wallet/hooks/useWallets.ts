@@ -3,9 +3,14 @@ import { useContext } from 'react';
 import { useNetworks } from '../../hooks/useNetworks';
 import { WalletContext } from '../WalletContext';
 import { getWalletEcosystem } from '../getWalletEcosystem';
+import type { WalletEcosystem } from '../types';
+
+export function useWalletForEcosystem<Ecosystem extends WalletEcosystem>(ecosystem: Ecosystem) {
+  return useContext(WalletContext)[ecosystem];
+}
 
 export function useWalletForChain(chainId: number) {
-  return useContext(WalletContext)[getWalletEcosystem(chainId)];
+  return useWalletForEcosystem(getWalletEcosystem(chainId));
 }
 
 export function useWallets() {

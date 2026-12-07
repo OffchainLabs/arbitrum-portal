@@ -1,4 +1,3 @@
-import { useContext } from 'react';
 import useSWRImmutable from 'swr/immutable';
 
 import { Address, normalizeAddress } from '../util/AddressUtils';
@@ -6,7 +5,7 @@ import { trackEvent } from '../util/AnalyticsUtils';
 import { isE2eTestingEnvironment, isProductionEnvironment } from '../util/CommonUtils';
 import { captureSentryErrorWithExtraData } from '../util/SentryUtils';
 import { logger } from '../util/logger';
-import { WalletContext } from '../wallet/WalletContext';
+import { useWalletForEcosystem } from '../wallet/hooks/useWallets';
 import type { WalletEcosystem, WalletHandle } from '../wallet/types';
 
 /**
@@ -80,9 +79,8 @@ function useWalletIsBlocked(wallet: WalletHandle) {
  * blocked when either one is.
  */
 export function useAccountIsBlocked() {
-  const { evm, solana } = useContext(WalletContext);
-  const evmIsBlocked = useWalletIsBlocked(evm);
-  const solanaIsBlocked = useWalletIsBlocked(solana);
+  const evmIsBlocked = useWalletIsBlocked(useWalletForEcosystem('evm'));
+  const solanaIsBlocked = useWalletIsBlocked(useWalletForEcosystem('solana'));
 
   return { isBlocked: evmIsBlocked || solanaIsBlocked };
 }
