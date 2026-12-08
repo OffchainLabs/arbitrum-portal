@@ -63,6 +63,7 @@ const getCallsStatusMock = vi.hoisted(() => vi.fn());
 const depositHistory = vi.hoisted(() => ({
   deposits: [] as Transaction[],
   failingTxIds: new Set<string>(),
+  transformedTxIds: [] as string[],
 }));
 
 vi.mock('@lifi/sdk', async (importActual) => ({
@@ -204,6 +205,9 @@ vi.mock('../../util/deposits/fetchDeposits', () => ({
 vi.mock('../../util/deposits/helpers', async (importActual) => ({
   ...(await importActual<typeof import('../../util/deposits/helpers')>()),
   updateAdditionalDepositData: async (tx: Transaction) => {
+    depositHistory.transformedTxIds.push(tx.txID);
+    // an RPC round trip, so a page fetch and a retry can overlap
+    await new Promise((resolve) => setTimeout(resolve, 20));
     if (depositHistory.failingTxIds.has(tx.txID)) {
       throw new Error('RPC unavailable');
     }
@@ -377,6 +381,41 @@ describe.sequential('useTransactionHistory', () => {
     } finally {
       depositHistory.deposits = [];
       depositHistory.failingTxIds.clear();
+    }
+  });
+
+  it('fetches the new page once when resuming during an outage', async () => {
+    depositHistory.deposits = Array.from({ length: 10 }, (_, index) =>
+      createDepositTestTransaction(index + 1),
+    );
+    depositHistory.deposits.slice(3).forEach((tx) => depositHistory.failingTxIds.add(tx.txID));
+
+    try {
+      const { result } = renderHook(
+        () => useTransactionHistory(MERGE_TEST_ADDRESS, { runFetcher: true }),
+        { wrapper: createWalletWrapper(MERGE_TEST_ADDRESS) },
+      );
+
+      await waitFor(() => expect(result.current.failedTxs).toHaveLength(6));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      depositHistory.transformedTxIds = [];
+      act(() => result.current.resume());
+
+      await waitFor(() => expect(result.current.failedTxs).toHaveLength(7));
+      await waitFor(() => {
+        const timesTransformed = (txId: string) =>
+          depositHistory.transformedTxIds.filter((id) => id === txId).length;
+        expect(timesTransformed(depositHistory.deposits[9]!.txID)).toBe(1);
+        depositHistory.deposits
+          .slice(3, 9)
+          .forEach((tx) => expect(timesTransformed(tx.txID)).toBe(1));
+      });
+      expect(result.current.transactions).toHaveLength(3);
+    } finally {
+      depositHistory.deposits = [];
+      depositHistory.failingTxIds.clear();
+      depositHistory.transformedTxIds = [];
     }
   });
 

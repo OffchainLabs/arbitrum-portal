@@ -1169,6 +1169,7 @@ export const useTransactionHistory = (
   const PAUSE_SIZE_DAYS = 30;
 
   const [fetching, setFetching] = useState(true);
+  const retryFailedPagesRef = useRef(false);
   const [pauseCount, setPauseCount] = useState(0);
 
   const {
@@ -1684,6 +1685,7 @@ export const useTransactionHistory = (
     setPageRef.current(1);
     setPauseCount(0);
     setFetching(true);
+    retryFailedPagesRef.current = false;
   }, [address, runFetcher, debouncedChainFilterKey]);
 
   useEffect(() => {
@@ -1709,6 +1711,20 @@ export const useTransactionHistory = (
     // `keepPreviousData` shows the previous address's pages until the new ones load
     const newestTx = loadedTxs[0];
     if (newestTx && !isTransactionForAddress(newestTx, address)) {
+      return;
+    }
+
+    // Retry pages with failed txs (e.g. after an RPC outage) only once the new page has loaded.
+    // A retry running alongside a page fetch gets dropped, or fetches the new page twice.
+    if (retryFailedPagesRef.current && txPages.length === page) {
+      retryFailedPagesRef.current = false;
+      const newPageNumber = txPages.length - 1;
+      void mutateTxPages((pages) => pages, {
+        revalidate: (txPage?: TxPage, pageKey?: unknown) =>
+          Array.isArray(pageKey) &&
+          pageKey[2] !== newPageNumber &&
+          (txPage?.failedTxs.length ?? 0) > 0,
+      });
       return;
     }
 
@@ -1758,6 +1774,7 @@ export const useTransactionHistory = (
     isValidating,
     address,
     debouncedChainFilterKey,
+    mutateTxPages,
   ]);
 
   useEffect(() => {
@@ -1784,16 +1801,8 @@ export const useTransactionHistory = (
 
   function resume() {
     setFetching(true);
-    const hasFailedTxs = txPages?.some((txPage) => txPage.failedTxs.length > 0);
-    // retry the pages with failed txs (e.g. after an RPC outage) once the new page is cached.
-    // Retrying sooner gets dropped by the page fetch, or fetches the new page twice.
-    void setPage((prevPage) => prevPage + 1).then(() => {
-      if (hasFailedTxs) {
-        void mutateTxPages((pages) => pages, {
-          revalidate: (txPage?: TxPage) => !txPage || txPage.failedTxs.length > 0,
-        });
-      }
-    });
+    retryFailedPagesRef.current = !!txPages?.some((txPage) => txPage.failedTxs.length > 0);
+    setPage((prevPage) => prevPage + 1);
   }
 
   if (isTxHashSearch) {
