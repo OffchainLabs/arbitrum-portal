@@ -131,7 +131,12 @@ type TransformedTxPage = {
 };
 
 // `keepPreviousData` can show another search's pages, so each page keeps its address and filter
-type TxPage = TransformedTxPage & { address: string; filterKey: string };
+type TxPage = TransformedTxPage & {
+  address: string;
+  filterKey: string;
+  // size of the list this page was sliced from, which the cached pages can't see change
+  totalCount: number;
+};
 
 export type Deposit = Transaction;
 
@@ -304,7 +309,7 @@ export async function transformTransactionsPage(
       context: {
         failedTxs: page.failedTxs.map(
           (tx, i) =>
-            `${tx.txId} (${tx.parentChainId} <> ${tx.childChainId}): ${
+            `${tx.txId ?? 'unknown'} (${tx.parentChainId} <> ${tx.childChainId}): ${
               errors[i] instanceof Error ? errors[i].message : String(errors[i])
             }`,
         ),
@@ -1293,6 +1298,7 @@ export const useTransactionHistory = (
         ...(await transformTransactionsPage(dedupedTransactions.slice(startIndex, endIndex))),
         address: _address,
         filterKey: _filterKey,
+        totalCount: dedupedTransactions.length,
       };
     },
     {
@@ -1313,16 +1319,11 @@ export const useTransactionHistory = (
   const isLoadingMore =
     page > 0 && typeof txPages !== 'undefined' && typeof txPages[page - 1] === 'undefined';
 
-  // pages also hold cached deposits and LiFi txs, so count what the fetcher pages through
-  const paginatedTxCount = useMemo(
-    () => dedupeTransactions([...lifiTransactionsFromCache, ...data, ...depositsFromCache]).length,
-    [data, depositsFromCache, lifiTransactionsFromCache],
-  );
-
   const completed =
     !isLoadingFirstPage &&
     typeof txPages !== 'undefined' &&
-    paginatedTxCount === txPages.reduce((count, txPage) => count + getTxPageSize(txPage), 0);
+    txPages.at(-1)?.totalCount ===
+      txPages.reduce((count, txPage) => count + getTxPageSize(txPage), 0);
 
   // transfers initiated by the user during the current session
   // we store it separately as there are a lot of side effects when mutating SWRInfinite
@@ -1783,14 +1784,16 @@ export const useTransactionHistory = (
 
   function resume() {
     setFetching(true);
-    setPage((prevPage) => prevPage + 1);
-    // retry the pages with failed txs (e.g. after an RPC outage). This must run after `setPage`:
-    // its own revalidation reads the cached pages and would drop the retried ones.
-    if (txPages?.some((txPage) => txPage.failedTxs.length > 0)) {
-      void mutateTxPages(txPages, {
-        revalidate: (txPage?: TxPage) => !txPage || txPage.failedTxs.length > 0,
-      });
-    }
+    const hasFailedTxs = txPages?.some((txPage) => txPage.failedTxs.length > 0);
+    // retry the pages with failed txs (e.g. after an RPC outage) once the new page is cached.
+    // Retrying sooner gets dropped by the page fetch, or fetches the new page twice.
+    void setPage((prevPage) => prevPage + 1).then(() => {
+      if (hasFailedTxs) {
+        void mutateTxPages((pages) => pages, {
+          revalidate: (txPage?: TxPage) => !txPage || txPage.failedTxs.length > 0,
+        });
+      }
+    });
   }
 
   if (isTxHashSearch) {

@@ -14,7 +14,9 @@ vi.mock('./EmptyTransactionHistory', () => ({
     isError: boolean;
     hasFailedTxs: boolean;
   }) => (
-    <div data-testid="empty-history">{isError ? 'error' : hasFailedTxs ? 'incomplete' : 'empty'}</div>
+    <div data-testid="empty-history">
+      {isError ? 'error' : hasFailedTxs ? 'incomplete' : 'empty'}
+    </div>
   ),
 }));
 
