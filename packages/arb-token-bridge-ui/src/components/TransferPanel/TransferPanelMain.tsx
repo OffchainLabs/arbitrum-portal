@@ -203,9 +203,13 @@ export function TransferPanelMain() {
 
   const isCustomMainnetChain = useMemo(() => {
     const { isTestnet } = isNetwork(parentChain.id);
-    const { isCoreChain: isChildCoreChain } = isNetwork(childChain.id);
+    const { isCoreChain: isChildCoreChain, isNonArbitrumNetwork: isChildNonArbitrum } = isNetwork(
+      childChain.id,
+    );
 
-    if (isTestnet || isChildCoreChain) {
+    // A custom chain is an Arbitrum chain added by the user, so LiFi-only chains such as Elysium
+    // and Solana are never one
+    if (isTestnet || isChildCoreChain || isChildNonArbitrum) {
       return false;
     }
 
