@@ -31,15 +31,18 @@ jobs:
     name: Fetch prebuild data
     if: github.base_ref == 'master'
     runs-on: ubuntu-latest
+    # The job takes about a minute. `generateDenylist` has no request timeout, so without a limit a
+    # stalled token list would hold every runner and the report for GitHub's default of 6 hours
+    timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node 22
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           package-manager-cache: false
@@ -56,13 +59,14 @@ jobs:
         run: pnpm --filter portal fetch:data && pnpm --filter arb-token-bridge-ui generateDenylist
 
       - name: Upload data
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           # Not `lighthouse-*`, which the report job downloads as reports
           name: prebuild-data
           path: packages/app/public/__auto-generated-*.json
           if-no-files-found: error
-          # "Re-run failed jobs" doesn't rerun this job, so the artifact must outlive the run
+          # Only this run's runners read the files, also when someone reruns failed runners a few
+          # days later. 7 days leaves time for that without keeping them for the default retention
           retention-days: 7
 
   # Runners differ in speed by up to 2 times, so each runner measures both master and the PR, and
@@ -83,15 +87,15 @@ jobs:
         run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node 22
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           package-manager-cache: false
@@ -105,7 +109,7 @@ jobs:
           save: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Download prebuild data
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: prebuild-data
           path: packages/app/public
@@ -124,7 +128,7 @@ jobs:
 
       # Master is built in its own directory, and measured with the PR's flow
       - name: Checkout base
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.base.outputs.sha }}
           path: base
@@ -183,7 +187,7 @@ jobs:
           done
 
       - name: Upload Lighthouse reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lighthouse-${{ matrix.run }}
           path: lighthouse-reports
@@ -201,17 +205,17 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Download Lighthouse reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: lighthouse-*
           path: lighthouse-reports
           merge-multiple: true
 
       - name: Report results
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const { default: report } = await import(`${process.env.GITHUB_WORKSPACE}/.github/lighthouse/report.js`)
