@@ -139,10 +139,13 @@ export function captureSentryErrorWithExtraData({
   error,
   originFunction,
   additionalData,
+  context,
 }: {
   error: unknown;
   originFunction: string;
   additionalData?: Record<string, string>;
+  // for values too long for a tag (200 chars max)
+  context?: Record<string, unknown>;
 }) {
   // Add a console warning in development
   logger.warn(
@@ -155,6 +158,10 @@ export function captureSentryErrorWithExtraData({
 
     if (additionalData) {
       scope.setTags(additionalData);
+    }
+
+    if (context) {
+      scope.setContext('details', context);
     }
 
     // Add query string to tags

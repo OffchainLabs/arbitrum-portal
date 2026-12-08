@@ -92,7 +92,7 @@ export const HistoryLoader = () => {
 
 const MAX_LISTED_FAILED_TXS = 5;
 
-const FailedLoadsWarning = ({
+export const FailedLoadsWarning = ({
   failedChainPairs,
   failedTxs,
 }: {
@@ -105,25 +105,11 @@ const FailedLoadsWarning = ({
 
   const hiddenTxsCount = failedTxs.length - MAX_LISTED_FAILED_TXS;
 
-  const warningLabel = [
-    failedChainPairs.length > 0 &&
-      `We were unable to fetch data for the following chain pairs: ${failedChainPairs
-        .map(
-          (pair) => `${getNetworkName(pair.parentChainId)} to ${getNetworkName(pair.childChainId)}`,
-        )
-        .join(', ')}`,
-    failedTxs.length > 0 && `We were unable to load ${failedTxs.length} transaction(s)`,
-  ]
-    .filter(Boolean)
-    .join('. ');
-
   return (
     <Disclosure
       as="div"
-      role="status"
-      aria-label={warningLabel}
-      data-testid="failed-chain-pairs-warning"
-      className="mt-4 flex w-full flex-col justify-start gap-1 rounded border border-orange-dark bg-orange p-3 text-sm text-orange-dark"
+      data-testid="failed-loads-warning"
+      className="mb-4 flex w-full flex-col justify-start gap-1 rounded border border-orange-dark bg-orange p-3 text-sm text-orange-dark"
     >
       <Disclosure.Button className="flex items-center text-left">
         <div className="flex items-start gap-1">
@@ -156,12 +142,16 @@ const FailedLoadsWarning = ({
             <ul className="flex list-disc flex-col pl-4">
               {failedTxs.slice(0, MAX_LISTED_FAILED_TXS).map((tx, index) => (
                 <li key={`${tx.txId}-${index}`}>
-                  <ExternalLink
-                    href={`${getExplorerUrl(tx.txChainId)}/tx/${tx.txId}`}
-                    className="arb-hover font-mono underline"
-                  >
-                    {shortenTxHash(tx.txId)}
-                  </ExternalLink>{' '}
+                  {tx.txId ? (
+                    <ExternalLink
+                      href={`${getExplorerUrl(tx.txChainId)}/tx/${tx.txId}`}
+                      className="arb-hover font-mono underline"
+                    >
+                      {shortenTxHash(tx.txId)}
+                    </ExternalLink>
+                  ) : (
+                    'Unknown transaction'
+                  )}{' '}
                   ({getNetworkName(tx.parentChainId)} {'<>'} {getNetworkName(tx.childChainId)})
                 </li>
               ))}
@@ -248,12 +238,11 @@ export const TransactionHistoryTable = (props: TransactionHistoryTableProps) => 
   if (isTxHistoryEmpty) {
     return (
       <>
-        {/* an outage leaves nothing to list, so the warning has to render here too */}
-        <FailedLoadsWarning failedChainPairs={failedChainPairs} failedTxs={failedTxs} />
         <EmptyTransactionHistory
           loading={loading}
           // with a chain unchecked, "no transactions" could be a lie
           isError={typeof error !== 'undefined' || failedChainPairs.length > 0}
+          hasFailedTxs={failedTxs.length > 0}
           paused={paused}
           resume={resume}
           tabType={isPendingTab ? 'pending' : 'settled'}
@@ -289,7 +278,6 @@ export const TransactionHistoryTable = (props: TransactionHistoryTableProps) => 
             {!completed && <LoadMoreButton onClick={resume} />}
           </div>
         )}
-        <FailedLoadsWarning failedChainPairs={failedChainPairs} failedTxs={failedTxs} />
         <div>{pendingTokenDepositsCount > 0 && <PendingDepositWarning />}</div>
       </div>
 

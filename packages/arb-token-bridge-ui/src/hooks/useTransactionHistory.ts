@@ -117,7 +117,8 @@ export type UseTransactionHistoryResult = {
 };
 
 export type FailedTx = {
-  txId: string;
+  // some withdrawals have no hash to show
+  txId?: string;
   // the chain the tx hash lives on, for the explorer link
   txChainId: number;
   parentChainId: number;
@@ -285,7 +286,7 @@ export async function transformTransactionsPage(
     const tx = txs[i]!;
     errors.push(result.reason);
     page.failedTxs.push({
-      txId: getTxIdFromTransaction(tx) ?? 'unknown',
+      txId: getTxIdFromTransaction(tx),
       txChainId: getTxChainId(tx),
       parentChainId: Number(tx.parentChainId),
       childChainId: Number(tx.childChainId),
@@ -298,10 +299,12 @@ export async function transformTransactionsPage(
     captureSentryErrorWithExtraData({
       error: errors[0],
       originFunction: 'useTransactionHistory transformTransactionsPage',
-      additionalData: {
-        failedTxs: page.failedTxs
-          .map((tx) => `${tx.txId} (${tx.parentChainId} <> ${tx.childChainId})`)
-          .join(', '),
+      additionalData: { failedTxCount: String(page.failedTxs.length) },
+      context: {
+        failedTxs: page.failedTxs.map((tx, i) => ({
+          ...tx,
+          error: errors[i] instanceof Error ? errors[i].message : String(errors[i]),
+        })),
       },
     });
   }
@@ -1306,21 +1309,21 @@ export const useTransactionHistory = (
   const isLoadingMore =
     page > 0 && typeof txPages !== 'undefined' && typeof txPages[page - 1] === 'undefined';
 
+  // pages also hold cached deposits and LiFi txs, so count what the fetcher pages through
+  const paginatedTxCount = useMemo(
+    () =>
+      getDedupedTransactionsForPagination({
+        fetchedTransactions: data,
+        cachedDeposits: depositsFromCache,
+        cachedLifiTransactions: lifiTransactionsFromCache,
+      }).length,
+    [data, depositsFromCache, lifiTransactionsFromCache],
+  );
+
   const completed =
     !isLoadingFirstPage &&
     typeof txPages !== 'undefined' &&
-    data.length === txPages.reduce((count, txPage) => count + getTxPageSize(txPage), 0);
-
-  const failedTxs = (txPages ?? [])
-    .filter((txPage) => txPage.address === address)
-    .flatMap((txPage) => txPage.failedTxs)
-    .filter((tx) =>
-      matchesChainFilter({
-        filter: chainFilter,
-        sourceChainId: tx.parentChainId,
-        destinationChainId: tx.childChainId,
-      }),
-    );
+    paginatedTxCount === txPages.reduce((count, txPage) => count + getTxPageSize(txPage), 0);
 
   // transfers initiated by the user during the current session
   // we store it separately as there are a lot of side effects when mutating SWRInfinite
@@ -1348,6 +1351,22 @@ export const useTransactionHistory = (
       fetchedTransactions: filteredTxPages,
     });
   }, [newTransactionsData, txPages, address, chainFilter]);
+
+  const failedTxs = (txPages ?? [])
+    .filter((txPage) => txPage.address === address)
+    .flatMap((txPage) => txPage.failedTxs)
+    .filter((tx) =>
+      matchesChainFilter({
+        filter: chainFilter,
+        sourceChainId: tx.parentChainId,
+        destinationChainId: tx.childChainId,
+      }),
+    )
+    // a tx submitted this session is already listed from local state
+    .filter(
+      (failedTx) =>
+        !transactions.some((tx) => tx.txId.toLowerCase() === failedTx.txId?.toLowerCase()),
+    );
 
   const updateCachedTransaction = useCallback(
     (newTx: MergedTransaction) => {
@@ -1660,7 +1679,7 @@ export const useTransactionHistory = (
     setPageRef.current(1);
     setPauseCount(0);
     setFetching(true);
-  }, [address, runFetcher]);
+  }, [address, runFetcher, debouncedChainFilterKey]);
 
   useEffect(() => {
     if (!txPages || !fetching || !runFetcher || isValidating) {
@@ -1691,8 +1710,10 @@ export const useTransactionHistory = (
       return;
     }
 
-    // a whole page failing usually means an outage, so wait for the user instead of paging on
-    if (lastPage.transactions.length === 0) {
+    // two whole pages failing in a row usually means an outage, so wait for the user instead of
+    // paging on. One failed page can be a single broken chain with healthy txs behind it.
+    const prevPage = txPages[txPages.length - 2];
+    if (lastPage.transactions.length === 0 && prevPage?.transactions.length === 0) {
       pause();
       return;
     }
@@ -1743,6 +1764,12 @@ export const useTransactionHistory = (
 
   function resume() {
     setFetching(true);
+    // retry the pages with failed txs (e.g. after an RPC outage), and fetch the new page
+    if (txPages?.some((txPage) => txPage.failedTxs.length > 0)) {
+      void mutateTxPages(txPages, {
+        revalidate: (txPage?: TxPage) => !txPage || txPage.failedTxs.length > 0,
+      });
+    }
     setPage((prevPage) => prevPage + 1);
   }
 

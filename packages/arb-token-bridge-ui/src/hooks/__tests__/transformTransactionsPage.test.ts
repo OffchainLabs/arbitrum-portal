@@ -29,7 +29,12 @@ describe.sequential('transformTransactionsPage', () => {
     ]);
     expect(captureSentryErrorWithExtraData).toHaveBeenCalledWith(
       expect.objectContaining({
-        additionalData: { failedTxs: '0x2 (1 <> 42170)' },
+        additionalData: { failedTxCount: '1' },
+        context: {
+          failedTxs: [
+            { txId: '0x2', txChainId: 1, parentChainId: 1, childChainId: 42170, error: 'rpc down' },
+          ],
+        },
       }),
     );
   });

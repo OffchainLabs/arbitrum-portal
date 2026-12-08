@@ -4,11 +4,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TooltipProvider } from '@/app/components/common/Tooltip';
 
-import { TransactionHistoryTable } from './TransactionHistoryTable';
+import { FailedLoadsWarning, TransactionHistoryTable } from './TransactionHistoryTable';
 
 vi.mock('./EmptyTransactionHistory', () => ({
-  EmptyTransactionHistory: ({ isError }: { isError: boolean }) => (
-    <div data-testid="empty-history">{isError ? 'error' : 'empty'}</div>
+  EmptyTransactionHistory: ({
+    isError,
+    hasFailedTxs,
+  }: {
+    isError: boolean;
+    hasFailedTxs: boolean;
+  }) => (
+    <div data-testid="empty-history">{isError ? 'error' : hasFailedTxs ? 'incomplete' : 'empty'}</div>
   ),
 }));
 
@@ -20,7 +26,7 @@ function renderEmptyTable({
   error?: unknown;
   failedChainPairs: { parentChainId: number; childChainId: number }[];
   failedTxs?: {
-    txId: string;
+    txId?: string;
     txChainId: number;
     parentChainId: number;
     childChainId: number;
@@ -59,34 +65,46 @@ describe.sequential('TransactionHistoryTable empty state', () => {
     renderEmptyTable({ failedChainPairs: [{ parentChainId: 1, childChainId: 42161 }] });
 
     expect(screen.getByTestId('empty-history').textContent).toBe('error');
-    expect(screen.getByTestId('failed-chain-pairs-warning').getAttribute('aria-label')).toBe(
-      'We were unable to fetch data for the following chain pairs: Ethereum to Arbitrum One',
-    );
   });
 
-  it('warns, without the outage error, when only some transactions failed to load', () => {
+  it('reports an incomplete list, without the outage error, when only some transactions failed to load', () => {
     renderEmptyTable({
       failedChainPairs: [],
       failedTxs: [{ txId: '0xabc', txChainId: 1, parentChainId: 1, childChainId: 42161 }],
     });
 
-    expect(screen.getByTestId('empty-history').textContent).toBe('empty');
-    expect(screen.getByTestId('failed-chain-pairs-warning').getAttribute('aria-label')).toBe(
-      'We were unable to load 1 transaction(s)',
-    );
+    expect(screen.getByTestId('empty-history').textContent).toBe('incomplete');
+  });
+
+  it('reports a load error on a fetch error', () => {
+    renderEmptyTable({ error: new Error('boom'), failedChainPairs: [] });
+
+    expect(screen.getByTestId('empty-history').textContent).toBe('error');
+  });
+});
+
+describe.sequential('FailedLoadsWarning', () => {
+  afterEach(cleanup);
+
+  it('renders nothing when nothing failed', () => {
+    render(<FailedLoadsWarning failedChainPairs={[]} failedTxs={[]} />);
+
+    expect(screen.queryByTestId('failed-loads-warning')).toBeNull();
   });
 
   it('lists failed chain pairs and caps the failed tx hashes', () => {
     const hash = (n: number) => `0x${String(n).padStart(64, '0')}`;
-    renderEmptyTable({
-      failedChainPairs: [{ parentChainId: 1, childChainId: 42170 }],
-      failedTxs: [1, 2, 3, 4, 5, 6, 7].map((n) => ({
-        txId: hash(n),
-        txChainId: 42161,
-        parentChainId: 1,
-        childChainId: 42161,
-      })),
-    });
+    render(
+      <FailedLoadsWarning
+        failedChainPairs={[{ parentChainId: 1, childChainId: 42170 }]}
+        failedTxs={[1, 2, 3, 4, 5, 6, 7].map((n) => ({
+          txId: hash(n),
+          txChainId: 42161,
+          parentChainId: 1,
+          childChainId: 42161,
+        }))}
+      />,
+    );
 
     fireEvent.click(screen.getByText(/Some transactions couldn't be loaded/));
 
@@ -98,9 +116,17 @@ describe.sequential('TransactionHistoryTable empty state', () => {
     expect(screen.getByText('and 2 more')).toBeTruthy();
   });
 
-  it('reports a load error on a fetch error', () => {
-    renderEmptyTable({ error: new Error('boom'), failedChainPairs: [] });
+  it('shows a tx without a hash as text, not a link', () => {
+    render(
+      <FailedLoadsWarning
+        failedChainPairs={[]}
+        failedTxs={[{ txChainId: 42161, parentChainId: 1, childChainId: 42161 }]}
+      />,
+    );
 
-    expect(screen.getByTestId('empty-history').textContent).toBe('error');
+    fireEvent.click(screen.getByText(/Some transactions couldn't be loaded/));
+
+    expect(screen.getByText(/Unknown transaction/)).toBeTruthy();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 });
