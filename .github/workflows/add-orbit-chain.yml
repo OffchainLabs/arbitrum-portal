@@ -6,7 +6,7 @@ on:
       issue_number:
         description: 'Issue Number'
         required: true
-        type: string
+        type: number
 
 permissions:
   issues: read
@@ -50,7 +50,8 @@ jobs:
               repo: context.repo.repo,
               issue_number: parseInt(process.env.ISSUE_NUMBER)
             });
-            const chainName = issue.data.title.match(/Add Orbit chain\s+(\S+)/i)?.[1] || 'Orbit chain';
+            const raw = issue.data.title.match(/Add Orbit chain\s+(\S+)/i)?.[1] ?? '';
+            const chainName = /^[A-Za-z0-9._()-]{1,64}$/.test(raw) ? raw : 'Orbit chain';
             return chainName;
           result-encoding: string
         env:
@@ -58,9 +59,11 @@ jobs:
 
       - name: Generate branch name
         id: branch
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
         run: |
           timestamp=$(date +%s)
-          echo "name=feat/add-orbit-chain-${{ inputs.issue_number }}-${timestamp}" >> $GITHUB_OUTPUT
+          echo "name=feat/add-orbit-chain-${ISSUE_NUMBER}-${timestamp}" >> $GITHUB_OUTPUT
 
       - name: Setup git
         run: |
@@ -68,7 +71,9 @@ jobs:
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
 
       - name: Create branch
-        run: git checkout -b ${{ steps.branch.outputs.name }}
+        env:
+          BRANCH_NAME: ${{ steps.branch.outputs.name }}
+        run: git checkout -b "$BRANCH_NAME"
 
       - name: Run addOrbitChain script
         run: pnpm --filter scripts add-orbit-chain ../../packages/arb-token-bridge-ui/src/util/orbitChainsData.json
@@ -86,19 +91,25 @@ jobs:
           NEXT_PUBLIC_INFURA_KEY: ${{ secrets.NEXT_PUBLIC_INFURA_KEY }}
 
       - name: Commit changes
+        env:
+          CHAIN_NAME: ${{ steps.issue.outputs.result }}
+          BRANCH_NAME: ${{ steps.branch.outputs.name }}
         run: |
           git add "packages/arb-token-bridge-ui/src/**/*"
           git add "packages/app/public/**/*"
           git status
-          git commit -m "feat: add ${{ steps.issue.outputs.result }}"
-          git push origin ${{ steps.branch.outputs.name }}
+          git commit -m "feat: add $CHAIN_NAME"
+          git push origin "$BRANCH_NAME"
 
       - name: Create Pull Request
         run: |
           gh pr create \
-            --title "feat: add Orbit chain ${{ steps.issue.outputs.result }}" \
-            --body "Automated pull request to add ${{ steps.issue.outputs.result }} to the bridge. Closes #${{ inputs.issue_number }}" \
+            --title "feat: add Orbit chain $CHAIN_NAME" \
+            --body "Automated pull request to add $CHAIN_NAME to the bridge. Closes #$ISSUE_NUMBER" \
             --base master \
-            --head ${{ steps.branch.outputs.name }}
+            --head "$BRANCH_NAME"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHAIN_NAME: ${{ steps.issue.outputs.result }}
+          BRANCH_NAME: ${{ steps.branch.outputs.name }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
