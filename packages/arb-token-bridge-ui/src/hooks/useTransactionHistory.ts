@@ -130,8 +130,8 @@ type TransformedTxPage = {
   failedTxs: FailedTx[];
 };
 
-// `keepPreviousData` can show another address's pages, so each page keeps its address
-type TxPage = TransformedTxPage & { address: string };
+// `keepPreviousData` can show another search's pages, so each page keeps its address and filter
+type TxPage = TransformedTxPage & { address: string; filterKey: string };
 
 export type Deposit = Transaction;
 
@@ -300,11 +300,14 @@ export async function transformTransactionsPage(
       error: errors[0],
       originFunction: 'useTransactionHistory transformTransactionsPage',
       additionalData: { failedTxCount: String(page.failedTxs.length) },
+      // strings, since Sentry flattens context objects nested deeper than 3 levels
       context: {
-        failedTxs: page.failedTxs.map((tx, i) => ({
-          ...tx,
-          error: errors[i] instanceof Error ? errors[i].message : String(errors[i]),
-        })),
+        failedTxs: page.failedTxs.map(
+          (tx, i) =>
+            `${tx.txId} (${tx.parentChainId} <> ${tx.childChainId}): ${
+              errors[i] instanceof Error ? errors[i].message : String(errors[i])
+            }`,
+        ),
       },
     });
   }
@@ -1271,7 +1274,7 @@ export const useTransactionHistory = (
     isLoading: isLoadingFirstPage,
   } = useSWRInfinite(
     getCacheKey,
-    async ([, _address, _page, _data]): Promise<TxPage> => {
+    async ([, _address, _page, _data, _filterKey]): Promise<TxPage> => {
       // we get cached data and dedupe here because we need to ensure _data never mutates
       // otherwise, if we added a new tx to cache, it would return a new reference and cause the SWR key to update, resulting in refetching
       // duplicates may occur when txs are taken from the local storage
@@ -1289,6 +1292,7 @@ export const useTransactionHistory = (
       return {
         ...(await transformTransactionsPage(dedupedTransactions.slice(startIndex, endIndex))),
         address: _address,
+        filterKey: _filterKey,
       };
     },
     {
@@ -1311,12 +1315,7 @@ export const useTransactionHistory = (
 
   // pages also hold cached deposits and LiFi txs, so count what the fetcher pages through
   const paginatedTxCount = useMemo(
-    () =>
-      getDedupedTransactionsForPagination({
-        fetchedTransactions: data,
-        cachedDeposits: depositsFromCache,
-        cachedLifiTransactions: lifiTransactionsFromCache,
-      }).length,
+    () => dedupeTransactions([...lifiTransactionsFromCache, ...data, ...depositsFromCache]).length,
     [data, depositsFromCache, lifiTransactionsFromCache],
   );
 
@@ -1353,7 +1352,7 @@ export const useTransactionHistory = (
   }, [newTransactionsData, txPages, address, chainFilter]);
 
   const failedTxs = (txPages ?? [])
-    .filter((txPage) => txPage.address === address)
+    .filter((txPage) => txPage.address === address && txPage.filterKey === debouncedChainFilterKey)
     .flatMap((txPage) => txPage.failedTxs)
     .filter((tx) =>
       matchesChainFilter({
@@ -1365,7 +1364,12 @@ export const useTransactionHistory = (
     // a tx submitted this session is already listed from local state
     .filter(
       (failedTx) =>
-        !transactions.some((tx) => tx.txId.toLowerCase() === failedTx.txId?.toLowerCase()),
+        !newTransactionsData?.some(
+          (tx) =>
+            tx.txId.toLowerCase() === failedTx.txId?.toLowerCase() &&
+            tx.parentChainId === failedTx.parentChainId &&
+            tx.childChainId === failedTx.childChainId,
+        ),
     );
 
   const updateCachedTransaction = useCallback(
@@ -1689,7 +1693,12 @@ export const useTransactionHistory = (
     const firstPage = txPages[0];
     const lastPage = txPages[txPages.length - 1];
 
-    if (!firstPage || !lastPage || lastPage.address !== address) {
+    if (
+      !firstPage ||
+      !lastPage ||
+      lastPage.address !== address ||
+      lastPage.filterKey !== debouncedChainFilterKey
+    ) {
       return;
     }
 
@@ -1738,7 +1747,17 @@ export const useTransactionHistory = (
     if (page === txPages.length) {
       setPage((prevPage) => prevPage + 1);
     }
-  }, [txPages, setPage, page, pauseCount, fetching, runFetcher, isValidating, address]);
+  }, [
+    txPages,
+    setPage,
+    page,
+    pauseCount,
+    fetching,
+    runFetcher,
+    isValidating,
+    address,
+    debouncedChainFilterKey,
+  ]);
 
   useEffect(() => {
     if (typeof error !== 'undefined') {
@@ -1764,13 +1783,14 @@ export const useTransactionHistory = (
 
   function resume() {
     setFetching(true);
-    // retry the pages with failed txs (e.g. after an RPC outage), and fetch the new page
+    setPage((prevPage) => prevPage + 1);
+    // retry the pages with failed txs (e.g. after an RPC outage). This must run after `setPage`:
+    // its own revalidation reads the cached pages and would drop the retried ones.
     if (txPages?.some((txPage) => txPage.failedTxs.length > 0)) {
       void mutateTxPages(txPages, {
         revalidate: (txPage?: TxPage) => !txPage || txPage.failedTxs.length > 0,
       });
     }
-    setPage((prevPage) => prevPage + 1);
   }
 
   if (isTxHashSearch) {
