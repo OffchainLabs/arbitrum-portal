@@ -2,7 +2,6 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createWalletTestWrapper } from '../test-utils/wallet-test-wrapper';
-import { ChainId } from '../types/ChainId';
 import type { EvmAddress, SolanaAddress } from '../util/AddressUtils';
 import { defaultWalletContextValue } from '../wallet/WalletContext';
 import type { EvmWalletHandle, SolanaWalletHandle, WalletContextValue } from '../wallet/types';
@@ -14,16 +13,6 @@ vi.mock('../util/CommonUtils', async (importOriginal) => ({
   isProductionEnvironment: true,
   isE2eTestingEnvironment: false,
 }));
-vi.mock('../util/featureFlag', async (actual) => ({
-  ...(await actual<typeof import('../util/featureFlag')>()),
-  isLifiEnabled: () => true,
-}));
-vi.mock('../wallet/ecosystems/solana', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../wallet/ecosystems/solana')>();
-  actual.solanaEcosystem.isEnabled = () => true;
-  return actual;
-});
-
 const evmAddress = '0x8576aCC5C05D6Ce88f4e49bf65BdF0C62F91353C' as EvmAddress;
 const solanaAddress = 'So11111111111111111111111111111111111111112' as SolanaAddress;
 
@@ -56,17 +45,9 @@ function screenedRequests(fetchMock: ReturnType<typeof mockScreening>) {
   }));
 }
 
-function renderUseAccountIsBlocked({
-  wallets = { evm, solana },
-  sourceChain,
-  destinationChain,
-}: {
-  wallets?: WalletContextValue;
-  sourceChain: ChainId;
-  destinationChain: ChainId;
-}) {
+function renderUseAccountIsBlocked(wallets: WalletContextValue = { evm, solana }) {
   return renderHook(() => useAccountIsBlocked(), {
-    wrapper: createWalletTestWrapper({ wallets, query: { sourceChain, destinationChain } }),
+    wrapper: createWalletTestWrapper({ wallets, query: {} }),
   });
 }
 
@@ -82,72 +63,50 @@ describe.sequential('useAccountIsBlocked', () => {
     vi.unstubAllEnvs();
   });
 
-  it('screens the normalized EVM address without a chain on an EVM route', async () => {
-    const fetchMock = mockScreening([evmAddress.toLowerCase()]);
+  it('screens both wallets, the EVM one lowercased and the Solana one with its case', async () => {
+    const fetchMock = mockScreening([]);
 
-    const { result } = renderUseAccountIsBlocked({
-      sourceChain: ChainId.ArbitrumOne,
-      destinationChain: ChainId.Ethereum,
-    });
+    const { result } = renderUseAccountIsBlocked();
 
-    await waitFor(() => expect(result.current.isBlocked).toBe(true));
-    expect(result.current.blockedAddress).toBe(evmAddress.toLowerCase());
-    expect(screenedRequests(fetchMock)).toEqual([
-      { address: evmAddress.toLowerCase(), chain: null },
-    ]);
-  });
-
-  it('screens the Solana source wallet on Solana, keeping its case', async () => {
-    const fetchMock = mockScreening([solanaAddress]);
-
-    const { result } = renderUseAccountIsBlocked({
-      sourceChain: ChainId.Solana,
-      destinationChain: ChainId.ArbitrumOne,
-    });
-
-    await waitFor(() => expect(result.current.isBlocked).toBe(true));
-    expect(result.current.blockedAddress).toBe(solanaAddress);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.isBlocked).toBe(false));
     expect(screenedRequests(fetchMock)).toEqual(
       expect.arrayContaining([
-        { address: solanaAddress, chain: 'solana' },
         { address: evmAddress.toLowerCase(), chain: null },
+        { address: solanaAddress, chain: 'solana' },
       ]),
     );
   });
 
-  it('returns the blocked destination address', async () => {
+  it('blocks the connection when only the EVM wallet is blocked', async () => {
     mockScreening([evmAddress.toLowerCase()]);
 
-    const { result } = renderUseAccountIsBlocked({
-      sourceChain: ChainId.Solana,
-      destinationChain: ChainId.ArbitrumOne,
-    });
+    const { result } = renderUseAccountIsBlocked();
 
     await waitFor(() => expect(result.current.isBlocked).toBe(true));
-    expect(result.current.blockedAddress).toBe(evmAddress.toLowerCase());
   });
 
-  it('returns no blocked address while no wallet is blocked', async () => {
-    const fetchMock = mockScreening([]);
+  it('blocks the connection when only the Solana wallet is blocked', async () => {
+    mockScreening([solanaAddress]);
 
-    const { result } = renderUseAccountIsBlocked({
-      sourceChain: ChainId.Solana,
-      destinationChain: ChainId.ArbitrumOne,
-    });
+    const { result } = renderUseAccountIsBlocked();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(result.current.isBlocked).toBe(false));
-    expect(result.current.blockedAddress).toBeUndefined();
+    await waitFor(() => expect(result.current.isBlocked).toBe(true));
+  });
+
+  it('screens only the connected wallet', async () => {
+    const fetchMock = mockScreening([solanaAddress]);
+
+    const { result } = renderUseAccountIsBlocked({ evm: defaultWalletContextValue.evm, solana });
+
+    await waitFor(() => expect(result.current.isBlocked).toBe(true));
+    expect(screenedRequests(fetchMock)).toEqual([{ address: solanaAddress, chain: 'solana' }]);
   });
 
   it('does not screen disconnected wallets', async () => {
     const fetchMock = mockScreening([]);
 
-    const { result } = renderUseAccountIsBlocked({
-      wallets: defaultWalletContextValue,
-      sourceChain: ChainId.Solana,
-      destinationChain: ChainId.ArbitrumOne,
-    });
+    const { result } = renderUseAccountIsBlocked(defaultWalletContextValue);
 
     await waitFor(() => expect(result.current.isBlocked).toBeFalsy());
     expect(fetchMock).not.toHaveBeenCalled();
