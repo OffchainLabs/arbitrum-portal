@@ -578,10 +578,13 @@ export default async ({ github, context, core }) => {
   });
 
   const pullRequest = context.payload.pull_request;
+  // The master commit the workflow built, the first parent of GitHub's merge of the PR
+  const { data: merge } = await github.rest.repos.getCommit({ owner, repo, ref: context.sha });
+  const baseSha = merge.parents[0].sha;
   const { body, failures } = formatReport({
     pr,
     base,
-    baseSha: pullRequest.base.sha,
+    baseSha,
     runUrl: `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
   });
 
