@@ -4,8 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AccountBlockedGuard } from './AccountBlockedGuard';
 
-const blockedAddress = '0x01e2919679362dfbc9ee1644ba9c6da6d6245bb1';
-
 const useAccountIsBlockedMock = vi.fn();
 
 vi.mock('next/navigation', () => ({
@@ -18,29 +16,23 @@ vi.mock('@/bridge/hooks/useAccountIsBlocked', () => ({
 
 describe('AccountBlockedGuard', () => {
   it('renders children when no wallet is blocked', () => {
-    useAccountIsBlockedMock.mockReturnValue({ isBlocked: false, blockedAddress: undefined });
+    useAccountIsBlockedMock.mockReturnValue({ isBlocked: false });
 
     render(<AccountBlockedGuard>app content</AccountBlockedGuard>);
 
     expect(screen.getByText('app content')).not.toBeNull();
   });
 
-  it('renders blocked dialog when wallet is blocked', () => {
-    useAccountIsBlockedMock.mockReturnValue({ isBlocked: true, blockedAddress });
+  it('renders blocked dialog when a wallet is blocked', () => {
+    useAccountIsBlockedMock.mockReturnValue({ isBlocked: true });
 
     render(<AccountBlockedGuard>hidden app content</AccountBlockedGuard>);
 
-    expect(screen.getByText('This wallet address is blocked')).not.toBeNull();
-    expect(screen.getByText(blockedAddress)).not.toBeNull();
+    expect(screen.getByText('This connection is blocked')).not.toBeNull();
+    expect(
+      screen.getByText(/This connection has been flagged by third-party risk screening tools/),
+    ).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'support ticket' })).not.toBeNull();
     expect(screen.queryByText('hidden app content')).toBeNull();
-  });
-
-  it('shows a Solana address with its case', () => {
-    const solanaAddress = 'So11111111111111111111111111111111111111112';
-    useAccountIsBlockedMock.mockReturnValue({ isBlocked: true, blockedAddress: solanaAddress });
-
-    render(<AccountBlockedGuard />);
-
-    expect(screen.getByText(solanaAddress)).not.toBeNull();
   });
 });

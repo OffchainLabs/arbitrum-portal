@@ -6,12 +6,10 @@ import { BlockedDialog } from '@/bridge/components/App/BlockedDialog';
 import { useAccountIsBlocked } from '@/bridge/hooks/useAccountIsBlocked';
 
 export function AccountBlockedGuard({ children }: PropsWithChildren) {
-  const { isBlocked, blockedAddress } = useAccountIsBlocked();
+  const { isBlocked } = useAccountIsBlocked();
 
-  if (blockedAddress && isBlocked) {
-    return (
-      <BlockedDialog address={blockedAddress} isOpen={true} closeable={false} onClose={() => {}} />
-    );
+  if (isBlocked) {
+    return <BlockedDialog isOpen={true} closeable={false} onClose={() => {}} />;
   }
 
   return children;
