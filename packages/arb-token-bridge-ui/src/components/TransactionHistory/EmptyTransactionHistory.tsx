@@ -9,12 +9,14 @@ import { ContentWrapper, HistoryLoader, LoadMoreButton } from './TransactionHist
 export const EmptyTransactionHistory = ({
   loading,
   isError,
+  hasFailedTxs,
   paused,
   resume,
   tabType,
 }: {
   loading: boolean;
   isError: boolean;
+  hasFailedTxs: boolean;
   paused: boolean;
   resume: () => void;
   tabType: 'pending' | 'settled';
@@ -54,6 +56,20 @@ export const EmptyTransactionHistory = ({
           </ExternalLink>
           .
         </p>
+        {paused && (
+          <div className="mt-4">
+            <LoadMoreButton onClick={resume} />
+          </div>
+        )}
+      </ContentWrapper>
+    );
+  }
+  // a tx that failed to load could belong to this tab, so it may not be empty
+  if (hasFailedTxs) {
+    return (
+      <ContentWrapper className="space-y-4">
+        <p>Some transactions did not load, so this list may be incomplete.</p>
+        {paused && <LoadMoreButton onClick={resume} />}
       </ContentWrapper>
     );
   }

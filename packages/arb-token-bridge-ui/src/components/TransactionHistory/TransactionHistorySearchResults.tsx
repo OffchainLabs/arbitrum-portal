@@ -15,7 +15,11 @@ import {
   useTransactionHistoryAddressStore,
   useTxHashSearchState,
 } from './TransactionHistorySearchBar';
-import { ContentWrapper, TransactionHistoryTable } from './TransactionHistoryTable';
+import {
+  ContentWrapper,
+  FailedLoadsWarning,
+  TransactionHistoryTable,
+} from './TransactionHistoryTable';
 import { TransactionsTableDetails } from './TransactionsTableDetails';
 import { isTxClaimable, isTxCompleted, isTxExpired, isTxFailed, isTxPending } from './helpers';
 
@@ -194,6 +198,12 @@ export function TransactionHistorySearchResults() {
       <div className="mb-4">
         <TransactionHistoryDisclaimer />
       </div>
+
+      <FailedLoadsWarning
+        failedChainPairs={props.failedChainPairs}
+        failedTxs={props.failedTxs}
+        onRetry={props.retryFailedTxs}
+      />
 
       <Tab.Group
         as="div"

@@ -1,4 +1,9 @@
-import { ExclamationCircleIcon, PlusCircleIcon } from '@heroicons/react/24/outline';
+import { Disclosure } from '@headlessui/react';
+import {
+  ChevronRightIcon,
+  ExclamationCircleIcon,
+  PlusCircleIcon,
+} from '@heroicons/react/24/outline';
 import dayjs from 'dayjs';
 import {
   ButtonHTMLAttributes,
@@ -15,11 +20,13 @@ import { twMerge } from 'tailwind-merge';
 import { Tooltip } from '@/app/components/common/Tooltip';
 
 import { useNativeCurrency } from '../../hooks/useNativeCurrency';
-import { UseTransactionHistoryResult } from '../../hooks/useTransactionHistory';
+import { FailedTx, UseTransactionHistoryResult } from '../../hooks/useTransactionHistory';
 import { MergedTransaction } from '../../state/app/state';
 import { isTokenDeposit } from '../../state/app/utils';
-import { getNetworkName } from '../../util/networks';
+import { shortenTxHash } from '../../util/CommonUtils';
+import { getExplorerUrl, getNetworkName } from '../../util/networks';
 import { ChainPair } from '../../util/txHistoryRoutes';
+import { ExternalLink } from '../common/ExternalLink';
 import { EmptyTransactionHistory } from './EmptyTransactionHistory';
 import { PendingDepositWarning } from './PendingDepositWarning';
 import { TransactionsTableRow } from './TransactionsTableRow';
@@ -83,41 +90,86 @@ export const HistoryLoader = () => {
   return <span className="animate-pulse">Loading transactions...</span>;
 };
 
-const FailedChainPairsTooltip = ({ failedChainPairs }: { failedChainPairs: ChainPair[] }) => {
-  if (failedChainPairs.length === 0) {
+const MAX_LISTED_FAILED_TXS = 5;
+
+export const FailedLoadsWarning = ({
+  failedChainPairs,
+  failedTxs,
+  onRetry,
+}: {
+  failedChainPairs: ChainPair[];
+  failedTxs: FailedTx[];
+  onRetry: () => void;
+}) => {
+  if (failedChainPairs.length === 0 && failedTxs.length === 0) {
     return null;
   }
 
-  const warningLabel = `We were unable to fetch data for the following chain pairs: ${failedChainPairs
-    .map((pair) => `${getNetworkName(pair.parentChainId)} to ${getNetworkName(pair.childChainId)}`)
-    .join(', ')}`;
+  const hiddenTxsCount = failedTxs.length - MAX_LISTED_FAILED_TXS;
 
   return (
-    <Tooltip
-      content={
-        <div className="flex flex-col space-y-1 text-xs">
-          <span>We were unable to fetch data for the following chain pairs:</span>
-          <ul className="flex list-disc flex-col pl-4">
-            {failedChainPairs.map((pair) => (
-              <li key={`${pair.parentChainId}-${pair.childChainId}`}>
-                <b>{getNetworkName(pair.parentChainId)}</b>
-                {' <> '}
-                <b>{getNetworkName(pair.childChainId)}</b>
-              </li>
-            ))}
-          </ul>
-        </div>
-      }
+    <Disclosure
+      as="div"
+      data-testid="failed-loads-warning"
+      className="mb-4 flex w-full flex-col justify-start gap-1 rounded border border-orange-dark bg-orange p-3 text-sm text-orange-dark"
     >
-      <span
-        role="img"
-        aria-label={warningLabel}
-        className="inline-flex"
-        data-testid="failed-chain-pairs-warning"
-      >
-        <ExclamationCircleIcon height={20} className="text-error" aria-hidden="true" />
-      </span>
-    </Tooltip>
+      <div className="flex items-center gap-3">
+        <Disclosure.Button className="flex grow items-center text-left">
+          <div className="flex items-start gap-1">
+            <ExclamationCircleIcon className="mt-[2px] h-3 w-3 shrink-0 stroke-orange-dark" />
+            <p>
+              Some transactions couldn&apos;t be loaded. Refresh the page, or search by transaction
+              hash to find them.
+            </p>
+          </div>
+          <ChevronRightIcon className="ml-auto h-3 w-3 shrink-0 ui-open:rotate-90 ui-open:transform" />
+        </Disclosure.Button>
+        {failedTxs.length > 0 && (
+          <button onClick={onRetry} className="arb-hover shrink-0 text-xs font-medium underline">
+            Retry
+          </button>
+        )}
+      </div>
+      <Disclosure.Panel className="flex flex-col gap-2 pl-4 text-xs">
+        {failedChainPairs.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <span>We were unable to fetch data for the following chain pairs:</span>
+            <ul className="flex list-disc flex-col pl-4">
+              {failedChainPairs.map((pair) => (
+                <li key={`${pair.parentChainId}-${pair.childChainId}`}>
+                  <b>{getNetworkName(pair.parentChainId)}</b>
+                  {' <> '}
+                  <b>{getNetworkName(pair.childChainId)}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {failedTxs.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <span>We were unable to load the following transactions:</span>
+            <ul className="flex list-disc flex-col pl-4">
+              {failedTxs.slice(0, MAX_LISTED_FAILED_TXS).map((tx, index) => (
+                <li key={`${tx.txId}-${index}`}>
+                  {tx.txId ? (
+                    <ExternalLink
+                      href={`${getExplorerUrl(tx.txChainId)}/tx/${tx.txId}`}
+                      className="arb-hover font-mono underline"
+                    >
+                      {shortenTxHash(tx.txId)}
+                    </ExternalLink>
+                  ) : (
+                    'Unknown transaction'
+                  )}{' '}
+                  ({getNetworkName(tx.parentChainId)} {'<>'} {getNetworkName(tx.childChainId)})
+                </li>
+              ))}
+              {hiddenTxsCount > 0 && <li>and {hiddenTxsCount} more</li>}
+            </ul>
+          </div>
+        )}
+      </Disclosure.Panel>
+    </Disclosure>
   );
 };
 
@@ -133,6 +185,7 @@ export const TransactionHistoryTable = (props: TransactionHistoryTableProps) => 
     completed,
     error,
     failedChainPairs,
+    failedTxs,
     resume,
     updateTransaction,
     selectedTabIndex,
@@ -194,12 +247,11 @@ export const TransactionHistoryTable = (props: TransactionHistoryTableProps) => 
   if (isTxHistoryEmpty) {
     return (
       <>
-        {/* an outage leaves nothing to list, so the warning has to render here too */}
-        <FailedChainPairsTooltip failedChainPairs={failedChainPairs} />
         <EmptyTransactionHistory
           loading={loading}
           // with a chain unchecked, "no transactions" could be a lie
           isError={typeof error !== 'undefined' || failedChainPairs.length > 0}
+          hasFailedTxs={failedTxs.length > 0}
           paused={paused}
           resume={resume}
           tabType={isPendingTab ? 'pending' : 'settled'}
@@ -221,13 +273,11 @@ export const TransactionHistoryTable = (props: TransactionHistoryTableProps) => 
       >
         {loading ? (
           <div className="flex h-[28px] items-center space-x-2">
-            <FailedChainPairsTooltip failedChainPairs={failedChainPairs} />
             <HistoryLoader />
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center justify-start space-x-1">
-              <FailedChainPairsTooltip failedChainPairs={failedChainPairs} />
               <span className="text-xs">
                 Showing {transactions.length} {isPendingTab ? 'pending' : 'settled'} transactions
                 made in {oldestTxTimeAgoString}.

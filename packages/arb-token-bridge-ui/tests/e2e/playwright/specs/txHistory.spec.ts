@@ -14,7 +14,7 @@ import {
 
 const DEPOSIT_ROW_IDENTIFIER = /deposit-row-/i;
 const CLAIMABLE_ROW_IDENTIFIER = /claimable-row-/i;
-const FAILED_CHAIN_PAIRS_WARNING = 'failed-chain-pairs-warning';
+const FAILED_LOADS_WARNING = 'failed-loads-warning';
 
 // The route answers a failure with an empty `data` array of its own, which is exactly
 // what makes an outage indistinguishable from an empty history without a status check.
@@ -75,7 +75,7 @@ test.describe('Transaction History', () => {
     expect(body.data).toBeGreaterThan(0);
 
     await expect(page.getByTestId(DEPOSIT_ROW_IDENTIFIER).first()).toBeVisible();
-    await expect(page.getByTestId(FAILED_CHAIN_PAIRS_WARNING)).toBeHidden();
+    await expect(page.getByTestId(FAILED_LOADS_WARNING)).toBeHidden();
   });
 
   // The contract behind removing the subgraph fallback: an unavailable backend has
@@ -93,11 +93,11 @@ test.describe('Transaction History', () => {
     await page.getByLabel('Switch to Transaction History Tab').first().click();
     await selectTransactionsPanelTab(page, 'settled');
 
-    const warning = page.getByTestId(FAILED_CHAIN_PAIRS_WARNING);
+    const warning = page.getByTestId(FAILED_LOADS_WARNING);
     await expect(warning).toBeVisible({ timeout: 150_000 });
-    await expect(warning).toHaveAccessibleName(
-      /unable to fetch data for the following chain pairs: Sepolia to Arbitrum Sepolia/i,
-    );
+    await warning.getByRole('button').click();
+    await expect(warning).toContainText(/unable to fetch data for the following chain pairs/i);
+    await expect(warning).toContainText(/Sepolia\s*<>\s*Arbitrum Sepolia/);
   });
 
   // Same contract on the withdrawal side, which reaches the panel by a different
@@ -111,11 +111,11 @@ test.describe('Transaction History', () => {
     await page.getByLabel('Switch to Transaction History Tab').first().click();
     await selectTransactionsPanelTab(page, 'settled');
 
-    const warning = page.getByTestId(FAILED_CHAIN_PAIRS_WARNING);
+    const warning = page.getByTestId(FAILED_LOADS_WARNING);
     await expect(warning).toBeVisible({ timeout: 150_000 });
-    await expect(warning).toHaveAccessibleName(
-      /unable to fetch data for the following chain pairs: Sepolia to Arbitrum Sepolia/i,
-    );
+    await warning.getByRole('button').click();
+    await expect(warning).toContainText(/unable to fetch data for the following chain pairs/i);
+    await expect(warning).toContainText(/Sepolia\s*<>\s*Arbitrum Sepolia/);
   });
 
   // The warning used to render only alongside a non-empty table, so a total outage —
@@ -133,7 +133,7 @@ test.describe('Transaction History', () => {
     await page.getByLabel('Switch to Transaction History Tab').first().click();
     await selectTransactionsPanelTab(page, 'settled');
 
-    const warning = page.getByTestId(FAILED_CHAIN_PAIRS_WARNING);
+    const warning = page.getByTestId(FAILED_LOADS_WARNING);
     await expect(warning).toBeVisible({ timeout: 150_000 });
     await expect(page.getByTestId(DEPOSIT_ROW_IDENTIFIER)).toHaveCount(0);
   });
