@@ -40,6 +40,7 @@ function isEnabledOrIgnored({ ignoreFeatureFlag = false }: ValidationOptions = {
 
 export const solanaEcosystem: EcosystemConfig = {
   isEnabled: () => process.env.NEXT_PUBLIC_FEATURE_FLAG_SOLANA_ENABLED === 'true',
+  name: 'Solana',
   address: {
     isValid: (address, options) => isEnabledOrIgnored(options) && isValidSolanaAddress(address),
     // base58 is case-sensitive
@@ -52,10 +53,22 @@ export const solanaEcosystem: EcosystemConfig = {
     normalize: (signature) => signature,
   },
   nativeTokenAddress: SOLANA_NATIVE_TOKEN_ADDRESS,
-  isLifiOnly: true,
+  // 0.002 SOL. Solana rejects a transaction that leaves an account with less than the
+  // rent-exempt minimum of 890,880 lamports
+  nativeCurrencyReserve: 2_000_000n,
+  // 0.001 SOL. LiFi quotes 135,000 lamports of Solana gas per route, and takes its fees out of
+  // the amount
+  gasBufferBeforeQuote: 1_000_000n,
+  lifiOnlyChains: [solanaChain],
+  // The Solana ecosystem flag covers its only chain
+  isLifiOnlyChainEnabled: () => true,
   hasGasPrice: false,
+  // AppKit identifies Solana networks by their genesis hash
+  isAppKitNetworkIdChainId: false,
   hasTokenApprovals: false,
   // Solscan
   explorerAccountPath: 'account',
   chains: [solanaChain],
+  nativeAssetType: 'SOL',
+  namespace: 'solana',
 };

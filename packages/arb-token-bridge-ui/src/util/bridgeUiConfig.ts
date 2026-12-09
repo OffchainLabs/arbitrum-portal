@@ -25,6 +25,12 @@ export function getBridgeUiConfigForChain(chainId: number): BridgeUiConfig {
   const customChain = getCustomChainFromLocalStorageById(chainId);
 
   switch (chainId) {
+    case ChainId.Solana:
+      return {
+        color: '#9945FF',
+        network: { name: 'Solana', logo: '/images/Solana.svg' },
+        nativeTokenData: { name: 'Solana', symbol: 'SOL', logoUrl: '/images/Solana.svg' },
+      };
     case ChainId.Ethereum:
       return {
         ...ethereumBaseConfig,
@@ -104,6 +110,20 @@ export function getBridgeUiConfigForChain(chainId: number): BridgeUiConfig {
           name: 'Base',
           logo: '/images/BaseWhite.svg',
           description: 'Base is an Optimistic Rollup built by Coinbase with the OP Stack.',
+        },
+      };
+    case ChainId.Elysium:
+      return {
+        color: '#2B8FB6',
+        network: {
+          name: 'Elysium',
+          logo: '/images/ElysiumLogo.svg',
+          description: 'Kinetiq’s Layer 2 for Hyperliquid, with HYPE as its gas token.',
+        },
+        nativeTokenData: {
+          name: 'HYPE',
+          symbol: 'HYPE',
+          logoUrl: '/images/HypeLogo.png',
         },
       };
     case ChainId.BaseSepolia:

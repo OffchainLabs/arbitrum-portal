@@ -1,7 +1,7 @@
 import { useLocalStorage } from '@uidotdev/usehooks';
 import { BigNumber, constants, utils } from 'ethers';
 import { useMemo } from 'react';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 import type { AmountWithToken, Token } from '../../app/api/crosschain-transfers/types';
 import { TOS_LOCALSTORAGE_KEY } from '../../constants';
@@ -20,7 +20,10 @@ import {
 } from '../../util/NovaUtils';
 import { formatAmount } from '../../util/NumberUtils';
 import { isTransferDisabledToken } from '../../util/TokenTransferDisabledUtils';
-import { getNativeTokenAddress } from '../../wallet/ecosystems/getEcosystemConfig';
+import {
+  getEcosystemConfig,
+  getNativeTokenAddress,
+} from '../../wallet/ecosystems/getEcosystemConfig';
 import { useWallets } from '../../wallet/hooks/useWallets';
 import { useAppContextState } from '../App/AppContext';
 import { useNativeCurrencyBalances } from './TransferPanelMain/useNativeCurrencyBalances';
@@ -237,11 +240,10 @@ export function useTransferReadiness(): UseTransferReadinessResult {
   const { sourceWallet } = useWallets();
   const { childChain, isDepositMode } = useNetworksRelationship(networks);
   const { selectedRoute, selectedRouteContext } = useRouteStore(
-    (state) => ({
+    useShallow((state) => ({
       selectedRoute: state.selectedRoute,
       selectedRouteContext: getSelectedRouteContext(state),
-    }),
-    shallow,
+    })),
   );
   const { eligibleRouteTypes } = useRouteEligibility();
 
@@ -498,9 +500,17 @@ export function useTransferReadiness(): UseTransferReadinessResult {
 
       const { amounts } = getAmountToPay(selectedRouteContext);
 
-      const sourceNativeAmountToPay = formatAmountToPay(
-        amounts[`${networks.sourceChain.id}:${getNativeTokenAddress(networks.sourceChain.id)}`],
+      // Keep the reserve that MAX leaves, so a typed amount can't drain the wallet below it either
+      const sourceNativeCurrencyReserve = parseFloat(
+        utils.formatUnits(
+          BigNumber.from(getEcosystemConfig(networks.sourceChain.id).nativeCurrencyReserve),
+          networks.sourceChain.nativeCurrency.decimals,
+        ),
       );
+      const sourceNativeAmountToPay =
+        formatAmountToPay(
+          amounts[`${networks.sourceChain.id}:${getNativeTokenAddress(networks.sourceChain.id)}`],
+        ) + sourceNativeCurrencyReserve;
       const sourceNativeBalanceError = getInsufficientNativeBalanceErrorMessage({
         amountToPay: sourceNativeAmountToPay,
         balance: ethBalanceFloat,

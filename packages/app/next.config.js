@@ -13,6 +13,8 @@ module.exports = {
   typescript: { ignoreBuildErrors: process.env.SKIP_BUILD_TYPECHECK === 'true' },
   experimental: {
     externalDir: true,
+    // TypeScript 7 has no JS API: type check `next build` with the tsc CLI instead.
+    useTypeScriptCli: true,
   },
   turbopack: {
     root: path.resolve(__dirname, '../..'),

@@ -4,6 +4,7 @@ import { getCallsStatus } from '@wagmi/core';
 import dayjs from 'dayjs';
 import pLimit from 'p-limit';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSWRConfig } from 'swr';
 import useSWRImmutable from 'swr/immutable';
 import useSWRInfinite from 'swr/infinite';
 import { useAccount, useConfig } from 'wagmi';
@@ -43,6 +44,11 @@ import {
 } from '../util/AddressUtils';
 import { trackEvent } from '../util/AnalyticsUtils';
 import { backOff } from '../util/ExponentialBackoffUtils';
+import {
+  fetchLatestIndexedBlockNumber,
+  shouldIncludeReceivedTxs,
+  shouldIncludeSentTxs,
+} from '../util/IndexerUtils';
 import { getLifiRouteHistorySteps, getLifiTransactionSnapshot } from '../util/LifiRouteUtils';
 import {
   LIFI_TRANSFER_PROCESS_TYPES,
@@ -54,11 +60,6 @@ import {
   resolveLifiRouteBatchId,
 } from '../util/LifiTransactionStatus';
 import { captureSentryErrorWithExtraData } from '../util/SentryUtils';
-import {
-  fetchLatestIndexedBlockNumber,
-  shouldIncludeReceivedTxs,
-  shouldIncludeSentTxs,
-} from '../util/SubgraphUtils';
 import { BATCH_FETCH_BLOCKS } from '../util/chainBlockRanges';
 import { TxHistoryChainFilter, getChainFilterKey, matchesChainFilter } from '../util/chainFilter';
 import { fetchDeposits } from '../util/deposits/fetchDeposits';
@@ -72,13 +73,13 @@ import { ChainPairFetch, getFailedChainPairs } from '../util/txHistory/chainPair
 import { fetchTransactionsByTxHash } from '../util/txHistory/fetchTransactionsByTxHash';
 import { ChainPair, getMultiChainFetchList, getTxHistoryRoutes } from '../util/txHistoryRoutes';
 import { FetchWithdrawalsParams, fetchWithdrawals } from '../util/withdrawals/fetchWithdrawals';
-import { WithdrawalFromSubgraph } from '../util/withdrawals/fetchWithdrawalsFromSubgraph';
+import { WithdrawalFromIndexer } from '../util/withdrawals/fetchWithdrawalsFromIndexer';
 import {
   EthWithdrawal,
   isTokenWithdrawal,
   mapETHWithdrawalToL2ToL1EventResult,
   mapTokenWithdrawalFromEventLogsToL2ToL1EventResult,
-  mapWithdrawalFromSubgraphToL2ToL1EventResult,
+  mapWithdrawalFromIndexerToL2ToL1EventResult,
 } from '../util/withdrawals/helpers';
 import { useWalletContext } from '../wallet/WalletContext';
 import { ecosystems } from '../wallet/ecosystems';
@@ -107,16 +108,42 @@ export type UseTransactionHistoryResult = {
   completed: boolean;
   error: unknown;
   failedChainPairs: ChainPair[];
+  failedTxs: FailedTx[];
   pause: () => void;
   resume: () => void;
+  retryFailedTxs: () => void;
   addPendingTransaction: (tx: MergedTransaction) => void;
   updateTransaction: (tx: MergedTransaction) => void;
   updatePendingTransaction: (tx: MergedTransaction) => Promise<void>;
 };
 
+const hasFailedTxs = (txPage?: { failedTxs: FailedTx[] }) => (txPage?.failedTxs.length ?? 0) > 0;
+
+export type FailedTx = {
+  // some withdrawals have no hash to show
+  txId?: string;
+  // the chain the tx hash lives on, for the explorer link
+  txChainId: number;
+  parentChainId: number;
+  childChainId: number;
+};
+
+type TransformedTxPage = {
+  transactions: MergedTransaction[];
+  failedTxs: FailedTx[];
+};
+
+// `keepPreviousData` can show another search's pages, so each page keeps its address and filter
+type TxPage = TransformedTxPage & {
+  address: string;
+  filterKey: string;
+  // size of the list this page was sliced from, which the cached pages can't see change
+  totalCount: number;
+};
+
 export type Deposit = Transaction;
 
-export type Withdrawal = WithdrawalFromSubgraph | WithdrawalInitiated | EthWithdrawal;
+export type Withdrawal = WithdrawalFromIndexer | WithdrawalInitiated | EthWithdrawal;
 
 type DepositOrWithdrawal = Deposit | Withdrawal;
 
@@ -175,7 +202,7 @@ function getTransactionTimestamp(tx: Transfer) {
     return normalizeTimestamp(tx.timestampCreated ?? 0);
   }
 
-  if (isWithdrawalFromSubgraph(tx)) {
+  if (isWithdrawalFromIndexer(tx)) {
     return normalizeTimestamp(tx.l2BlockTimestamp);
   }
 
@@ -186,7 +213,7 @@ function sortByTimestampDescending(a: Transfer, b: Transfer) {
   return getTransactionTimestamp(b) - getTransactionTimestamp(a);
 }
 
-function isWithdrawalFromSubgraph(tx: Withdrawal): tx is WithdrawalFromSubgraph {
+function isWithdrawalFromIndexer(tx: Withdrawal): tx is WithdrawalFromIndexer {
   return tx.source === 'subgraph';
 }
 
@@ -217,8 +244,8 @@ async function transformTransaction(tx: Transfer): Promise<MergedTransaction> {
 
   let withdrawal: L2ToL1EventResultPlus | undefined;
 
-  if (isWithdrawalFromSubgraph(tx)) {
-    withdrawal = await mapWithdrawalFromSubgraphToL2ToL1EventResult({
+  if (isWithdrawalFromIndexer(tx)) {
+    withdrawal = await mapWithdrawalFromIndexerToL2ToL1EventResult({
       withdrawal: tx,
       l1Provider: parentProvider,
       l2Provider: childProvider,
@@ -249,6 +276,64 @@ async function transformTransaction(tx: Transfer): Promise<MergedTransaction> {
   );
 }
 
+// One tx that fails to load (RPC error, missing receipt) must not fail the whole page.
+export async function transformTransactionsPage(
+  txs: Transfer[],
+  transform: (tx: Transfer) => Promise<MergedTransaction> = transformTransaction,
+): Promise<TransformedTxPage> {
+  const results = await Promise.allSettled(txs.map(transform));
+  const page: TransformedTxPage = { transactions: [], failedTxs: [] };
+  const errors: unknown[] = [];
+
+  results.forEach((result, i) => {
+    if (result.status === 'fulfilled') {
+      page.transactions.push(result.value);
+      return;
+    }
+
+    const tx = txs[i]!;
+    errors.push(result.reason);
+    page.failedTxs.push({
+      txId: getTxIdFromTransaction(tx),
+      txChainId: getTxChainId(tx),
+      parentChainId: Number(tx.parentChainId),
+      childChainId: Number(tx.childChainId),
+    });
+  });
+
+  // one report per page, so an outage doesn't send an event per tx
+  if (page.failedTxs.length > 0) {
+    logger.warn(errors);
+    captureSentryErrorWithExtraData({
+      error: errors[0],
+      originFunction: 'useTransactionHistory transformTransactionsPage',
+      additionalData: { failedTxCount: String(page.failedTxs.length) },
+      // strings, since Sentry flattens context objects nested deeper than 3 levels
+      context: {
+        failedTxs: page.failedTxs.map(
+          (tx, i) =>
+            `${tx.txId ?? 'unknown'} (${tx.parentChainId} <> ${tx.childChainId}): ${
+              errors[i] instanceof Error ? errors[i].message : String(errors[i])
+            }`,
+        ),
+      },
+    });
+  }
+
+  return page;
+}
+
+function getTxChainId(tx: Transfer) {
+  if (isCctpTransfer(tx) || isOftTransfer(tx) || isLifiTransfer(tx)) {
+    return tx.sourceChainId;
+  }
+  return Number(isDeposit(tx) ? tx.parentChainId : tx.childChainId);
+}
+
+function getTxPageSize(page: TxPage) {
+  return page.transactions.length + page.failedTxs.length;
+}
+
 function getTxIdFromTransaction(tx: Transfer) {
   if (isCctpTransfer(tx) || isOftTransfer(tx) || isLifiTransfer(tx)) {
     return tx.txId;
@@ -256,7 +341,7 @@ function getTxIdFromTransaction(tx: Transfer) {
   if (isDeposit(tx)) {
     return tx.txID;
   }
-  if (isWithdrawalFromSubgraph(tx)) {
+  if (isWithdrawalFromIndexer(tx)) {
     return tx.l2TxHash;
   }
   if (isTokenWithdrawal(tx)) {
@@ -287,7 +372,7 @@ function getCacheKeyFromTransaction(tx: Transfer) {
   }
   // For subgraph withdrawals, include the entity id (unique per event)
   if ('source' in tx && tx.source === 'subgraph' && 'id' in tx) {
-    return `${base}-${(tx as WithdrawalFromSubgraph).id}`;
+    return `${base}-${(tx as WithdrawalFromIndexer).id}`;
   }
   return base;
 }
@@ -1021,8 +1106,10 @@ function useTransactionHistoryByTxHash(chainFilter: TxHistoryChainFilter) {
     completed: true,
     error,
     failedChainPairs: [],
+    failedTxs: [],
     pause: () => {},
     resume: () => {},
+    retryFailedTxs: () => {},
     addPendingTransaction: () => {},
     updateTransaction: (newTx: MergedTransaction) => {
       void mutate(
@@ -1086,6 +1173,8 @@ export const useTransactionHistory = (
   const PAUSE_SIZE_DAYS = 30;
 
   const [fetching, setFetching] = useState(true);
+  const retryFailedPagesRef = useRef(false);
+  const [retryRequested, setRetryRequested] = useState(false);
   const [pauseCount, setPauseCount] = useState(0);
 
   const {
@@ -1096,9 +1185,9 @@ export const useTransactionHistory = (
   } = useTransactionHistoryWithoutStatuses(address, debouncedChainFilter);
 
   const getCacheKey = useCallback(
-    (pageNumber: number, prevPageTxs: MergedTransaction[]) => {
-      if (prevPageTxs) {
-        if (prevPageTxs.length === 0) {
+    (pageNumber: number, prevPage: TxPage | null) => {
+      if (prevPage) {
+        if (getTxPageSize(prevPage) === 0) {
           // THIS is the last page
           return null;
         }
@@ -1113,6 +1202,10 @@ export const useTransactionHistory = (
     },
     [address, isLoadingTxsWithoutStatus, data, isLoadingAccountType, debouncedChainFilterKey],
   );
+  // `data` is a new array on every render, so `getCacheKey` is too. Status updates read it through
+  // a ref, so their callbacks keep their identity and polling isn't reset by unrelated renders.
+  const getCacheKeyRef = useRef(getCacheKey);
+  getCacheKeyRef.current = getCacheKey;
 
   const depositsFromCache = useMemo(() => {
     if (isLoadingAccountType || !account.chainId || !isTxHistoryEnabled) {
@@ -1181,6 +1274,7 @@ export const useTransactionHistory = (
     );
   }, [address, lifiTransactions, isTxHistoryEnabled, chainFilter]);
 
+  const { mutate: mutateSWRCache } = useSWRConfig();
   const {
     data: txPages,
     error: txPagesError,
@@ -1191,7 +1285,7 @@ export const useTransactionHistory = (
     isLoading: isLoadingFirstPage,
   } = useSWRInfinite(
     getCacheKey,
-    ([, , _page, _data]) => {
+    async ([, _address, _page, _data, _filterKey]): Promise<TxPage> => {
       // we get cached data and dedupe here because we need to ensure _data never mutates
       // otherwise, if we added a new tx to cache, it would return a new reference and cause the SWR key to update, resulting in refetching
       // duplicates may occur when txs are taken from the local storage
@@ -1206,7 +1300,12 @@ export const useTransactionHistory = (
       const startIndex = _page * MAX_BATCH_SIZE;
       const endIndex = startIndex + MAX_BATCH_SIZE;
 
-      return Promise.all(dedupedTransactions.slice(startIndex, endIndex).map(transformTransaction));
+      return {
+        ...(await transformTransactionsPage(dedupedTransactions.slice(startIndex, endIndex))),
+        address: _address,
+        filterKey: _filterKey,
+        totalCount: dedupedTransactions.length,
+      };
     },
     {
       revalidateOnFocus: false,
@@ -1227,7 +1326,10 @@ export const useTransactionHistory = (
     page > 0 && typeof txPages !== 'undefined' && typeof txPages[page - 1] === 'undefined';
 
   const completed =
-    !isLoadingFirstPage && typeof txPages !== 'undefined' && data.length === txPages.flat().length;
+    !isLoadingFirstPage &&
+    typeof txPages !== 'undefined' &&
+    txPages.at(-1)?.totalCount ===
+      txPages.reduce((count, txPage) => count + getTxPageSize(txPage), 0);
 
   // transfers initiated by the user during the current session
   // we store it separately as there are a lot of side effects when mutating SWRInfinite
@@ -1240,7 +1342,7 @@ export const useTransactionHistory = (
     // the debounce window. Transfers initiated this session (newTransactions)
     // are exempt so a just-submitted transfer is always visible.
     const filteredTxPages = txPages?.map((txPage) =>
-      txPage.filter((tx) =>
+      txPage.transactions.filter((tx) =>
         matchesChainFilter({
           filter: chainFilter,
           sourceChainId: tx.sourceChainId,
@@ -1255,6 +1357,27 @@ export const useTransactionHistory = (
       fetchedTransactions: filteredTxPages,
     });
   }, [newTransactionsData, txPages, address, chainFilter]);
+
+  const failedTxs = (txPages ?? [])
+    .filter((txPage) => txPage.address === address && txPage.filterKey === debouncedChainFilterKey)
+    .flatMap((txPage) => txPage.failedTxs)
+    .filter((tx) =>
+      matchesChainFilter({
+        filter: chainFilter,
+        sourceChainId: tx.parentChainId,
+        destinationChainId: tx.childChainId,
+      }),
+    )
+    // a tx submitted this session is already listed from local state
+    .filter(
+      (failedTx) =>
+        !newTransactionsData?.some(
+          (tx) =>
+            tx.txId.toLowerCase() === failedTx.txId?.toLowerCase() &&
+            tx.parentChainId === failedTx.parentChainId &&
+            tx.childChainId === failedTx.childChainId,
+        ),
+    );
 
   const updateCachedTransaction = useCallback(
     (newTx: MergedTransaction) => {
@@ -1287,7 +1410,11 @@ export const useTransactionHistory = (
         let pageNumberToUpdate = 0;
 
         // search cache for the tx to update
-        while (!prevTxPages[pageNumberToUpdate]?.find((oldTx) => isSameTransaction(oldTx, newTx))) {
+        while (
+          !prevTxPages[pageNumberToUpdate]?.transactions.find((oldTx) =>
+            isSameTransaction(oldTx, newTx),
+          )
+        ) {
           pageNumberToUpdate++;
 
           if (pageNumberToUpdate > prevTxPages.length) {
@@ -1303,9 +1430,22 @@ export const useTransactionHistory = (
         }
 
         // replace the old tx with the new tx
-        const updatedPage = oldPageToUpdate.map((oldTx) => {
-          return isSameTransaction(oldTx, newTx) ? newTx : oldTx;
-        });
+        const updatedPage = {
+          ...oldPageToUpdate,
+          transactions: oldPageToUpdate.transactions.map((oldTx) => {
+            return isSameTransaction(oldTx, newTx) ? newTx : oldTx;
+          }),
+        };
+
+        // `setPage` rebuilds the pages from each page's own cache entry, which this mutation
+        // doesn't reach, so update that entry too or the next `setPage` brings the old tx back
+        const pageKey = getCacheKeyRef.current(
+          pageNumberToUpdate,
+          prevTxPages[pageNumberToUpdate - 1] ?? null,
+        );
+        if (pageKey) {
+          void mutateSWRCache(pageKey, updatedPage, { revalidate: false });
+        }
 
         // all old pages including the new updated page
         const newTxPages = [
@@ -1317,7 +1457,13 @@ export const useTransactionHistory = (
         return newTxPages;
       }, false);
     },
-    [mutateNewTransactionsData, mutateTxPages, newTransactionsData, updateLifiTransactionInCache],
+    [
+      mutateNewTransactionsData,
+      mutateSWRCache,
+      mutateTxPages,
+      newTransactionsData,
+      updateLifiTransactionInCache,
+    ],
   );
 
   const removeCachedTransaction = useCallback(
@@ -1329,9 +1475,12 @@ export const useTransactionHistory = (
       );
       mutateTxPages(
         (pages) =>
-          pages?.map((transactions) =>
-            transactions.filter((existing) => !isSameTransaction(existing, tx)),
-          ),
+          pages?.map((txPage) => ({
+            ...txPage,
+            transactions: txPage.transactions.filter(
+              (existing) => !isSameTransaction(existing, tx),
+            ),
+          })),
         false,
       );
     },
@@ -1541,7 +1690,8 @@ export const useTransactionHistory = (
     setPageRef.current(1);
     setPauseCount(0);
     setFetching(true);
-  }, [address, runFetcher]);
+    retryFailedPagesRef.current = false;
+  }, [address, runFetcher, debouncedChainFilterKey]);
 
   useEffect(() => {
     if (!txPages || !fetching || !runFetcher || isValidating) {
@@ -1551,46 +1701,84 @@ export const useTransactionHistory = (
     const firstPage = txPages[0];
     const lastPage = txPages[txPages.length - 1];
 
-    if (!firstPage || !lastPage) {
+    if (
+      !firstPage ||
+      !lastPage ||
+      lastPage.address !== address ||
+      lastPage.filterKey !== debouncedChainFilterKey
+    ) {
       return;
     }
 
+    // a page where every tx failed has no tx to read, so look across the loaded txs
+    const loadedTxs = txPages.flatMap((txPage) => txPage.transactions);
+
     // `keepPreviousData` shows the previous address's pages until the new ones load
-    const newestTx = firstPage[0];
+    const newestTx = loadedTxs[0];
     if (newestTx && !isTransactionForAddress(newestTx, address)) {
       return;
     }
 
+    // Retry pages with failed txs (e.g. after an RPC outage) only once the new page has loaded.
+    // A retry running alongside a page fetch gets dropped, or fetches the new page twice.
+    if (retryFailedPagesRef.current && txPages.length === page) {
+      retryFailedPagesRef.current = false;
+      const newPageNumber = txPages.length - 1;
+      void mutateTxPages((pages) => pages, {
+        revalidate: (txPage?: TxPage, pageKey?: unknown) =>
+          Array.isArray(pageKey) && pageKey[2] !== newPageNumber && hasFailedTxs(txPage),
+      });
+      return;
+    }
+
     // if a full page is fetched, we need to fetch more
-    const shouldFetchNextPage = lastPage.length === MAX_BATCH_SIZE;
+    const shouldFetchNextPage = getTxPageSize(lastPage) === MAX_BATCH_SIZE;
 
     if (!shouldFetchNextPage) {
       setFetching(false);
       return;
     }
 
-    const oldestTx = lastPage[lastPage.length - 1];
-
-    if (!newestTx || !oldestTx) {
+    // two whole pages failing in a row usually means an outage, so wait for the user instead of
+    // paging on. One failed page can be a single broken chain with healthy txs behind it.
+    const prevPage = txPages[txPages.length - 2];
+    if (lastPage.transactions.length === 0 && prevPage?.transactions.length === 0) {
+      pause();
       return;
     }
 
-    const oldestTxDaysAgo = dayjs().diff(dayjs(oldestTx.createdAt ?? 0), 'days');
+    const oldestTx = loadedTxs.at(-1);
 
-    const nextPauseThresholdDays = (pauseCount + 1) * PAUSE_SIZE_DAYS;
-    const shouldPause = oldestTxDaysAgo >= nextPauseThresholdDays;
+    // with no tx loaded yet there is no date to pause on, so keep paging
+    if (oldestTx) {
+      const oldestTxDaysAgo = dayjs().diff(dayjs(oldestTx.createdAt ?? 0), 'days');
 
-    if (shouldPause) {
-      pause();
-      setPauseCount((prevPauseCount) => prevPauseCount + 1);
-      return;
+      const nextPauseThresholdDays = (pauseCount + 1) * PAUSE_SIZE_DAYS;
+      const shouldPause = oldestTxDaysAgo >= nextPauseThresholdDays;
+
+      if (shouldPause) {
+        pause();
+        setPauseCount((prevPauseCount) => prevPauseCount + 1);
+        return;
+      }
     }
 
     // make sure we don't over-fetch
     if (page === txPages.length) {
       setPage((prevPage) => prevPage + 1);
     }
-  }, [txPages, setPage, page, pauseCount, fetching, runFetcher, isValidating, address]);
+  }, [
+    txPages,
+    setPage,
+    page,
+    pauseCount,
+    fetching,
+    runFetcher,
+    isValidating,
+    address,
+    debouncedChainFilterKey,
+    mutateTxPages,
+  ]);
 
   useEffect(() => {
     if (typeof error !== 'undefined') {
@@ -1610,13 +1798,27 @@ export const useTransactionHistory = (
     }
   }, [error, txPagesError]);
 
+  // a retry running alongside a page fetch gets dropped, so wait for the fetch to finish
+  useEffect(() => {
+    if (!retryRequested || isValidating) {
+      return;
+    }
+    setRetryRequested(false);
+    void mutateTxPages((pages) => pages, { revalidate: hasFailedTxs });
+  }, [retryRequested, isValidating, mutateTxPages]);
+
   function pause() {
     setFetching(false);
   }
 
   function resume() {
     setFetching(true);
+    retryFailedPagesRef.current = !!txPages?.some(hasFailedTxs);
     setPage((prevPage) => prevPage + 1);
+  }
+
+  function retryFailedTxs() {
+    setRetryRequested(true);
   }
 
   if (isTxHashSearch) {
@@ -1629,9 +1831,11 @@ export const useTransactionHistory = (
       loading: isLoadingTxsWithoutStatus,
       error,
       failedChainPairs: [],
+      failedTxs: [],
       completed: true,
       pause,
       resume,
+      retryFailedTxs,
       addPendingTransaction,
       updateTransaction: updateCachedTransaction,
       updatePendingTransaction,
@@ -1644,8 +1848,10 @@ export const useTransactionHistory = (
     completed: completed && !isChainFilterSettling,
     error: txPagesError ?? error,
     failedChainPairs,
+    failedTxs,
     pause,
     resume,
+    retryFailedTxs,
     addPendingTransaction,
     updateTransaction: updateCachedTransaction,
     updatePendingTransaction,

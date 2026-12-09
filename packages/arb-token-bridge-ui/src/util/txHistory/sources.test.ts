@@ -27,7 +27,7 @@ describe('parseChainIds', () => {
 // INDEXER_CHILD_CHAIN_IDS is evaluated at module load, so each case stubs the env and
 // re-imports the module. The cases must not run concurrently (the global default): one
 // case's afterEach unstubs the env while another's import is still evaluating.
-describe('hasBridgeHistory', { concurrent: false }, () => {
+describe('isChildChainIndexed', { concurrent: false }, () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
@@ -40,14 +40,12 @@ describe('hasBridgeHistory', { concurrent: false }, () => {
   }
 
   it('adds configured chains without removing required core chains', async () => {
-    const { hasBridgeHistory, isChildChainIndexed } = await importSourcesWith('46630,33139');
+    const { isChildChainIndexed } = await importSourcesWith('46630,33139');
 
     expect(isChildChainIndexed(46630)).toBe(true);
-    expect(hasBridgeHistory(46630)).toBe(true);
-    expect(hasBridgeHistory(33139)).toBe(true);
+    expect(isChildChainIndexed(33139)).toBe(true);
 
     expect(isChildChainIndexed(ChainId.ArbitrumOne)).toBe(true);
-    expect(hasBridgeHistory(ChainId.ArbitrumOne)).toBe(true);
     expect(isChildChainIndexed(ChainId.ArbitrumSepolia)).toBe(true);
   });
 
@@ -55,14 +53,14 @@ describe('hasBridgeHistory', { concurrent: false }, () => {
     const { isChildChainIndexed } = await importSourcesWith('');
 
     expect(isChildChainIndexed(ChainId.ArbitrumOne)).toBe(true);
+    expect(isChildChainIndexed(ChainId.ArbitrumNova)).toBe(true);
     expect(isChildChainIndexed(ChainId.ArbitrumSepolia)).toBe(true);
     expect(isChildChainIndexed(46630)).toBe(false);
   });
 
-  it('has history for Nova without it being configured', async () => {
-    const { hasBridgeHistory, isChildChainIndexed } = await importSourcesWith('');
+  it('keeps Nova indexed when the configured list leaves it out', async () => {
+    const { isChildChainIndexed } = await importSourcesWith('42161');
 
-    expect(isChildChainIndexed(ChainId.ArbitrumNova)).toBe(false);
-    expect(hasBridgeHistory(ChainId.ArbitrumNova)).toBe(true);
+    expect(isChildChainIndexed(ChainId.ArbitrumNova)).toBe(true);
   });
 });

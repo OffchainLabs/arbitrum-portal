@@ -7,7 +7,7 @@ import { getTools } from '@lifi/sdk';
 import React, { useCallback, useMemo, useState } from 'react';
 import useSWRImmutable from 'swr/immutable';
 import { twMerge } from 'tailwind-merge';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 import { isValidLifiTransfer } from '../../app/api/crosschain-transfers/utils';
 import { useNetworks } from '../../hooks/useNetworks';
@@ -98,7 +98,7 @@ function Tools({
               </div>
             </div>
           }
-          labelClassName="w-[calc(100%_-_20px)] sm:w-full"
+          labelClassName="w-[calc(100%-20px)] sm:w-full"
           checked={!disabledTools.includes(tool.key)}
           onChange={(checked) => toggle(tool.key, checked)}
         />
@@ -114,13 +114,12 @@ export const SettingsDialog = React.memo((props: UseDialogProps) => {
   const { data: tokensFromLists } = useTokensFromLists();
   const { slippage, setSlippage, storeDisabledBridges, setDisabledBridgesToStore } =
     useLifiSettingsStore(
-      (state) => ({
+      useShallow((state) => ({
         slippage: state.slippage,
         setSlippage: state.setSlippage,
         storeDisabledBridges: state.disabledBridges,
         setDisabledBridgesToStore: state.setDisabledBridges,
-      }),
-      shallow,
+      })),
     );
   const isLifiSupported = useMemo(
     () =>
@@ -231,7 +230,7 @@ export const SettingsDialog = React.memo((props: UseDialogProps) => {
                     (slippageIsTooHigh || slippageIsTooLow) && 'border-orange-dark bg-orange-dark',
                   )}
                 />
-                <div className="absolute bottom-0 right-2 top-0 flex items-center">%</div>
+                <div className="absolute top-0 right-2 bottom-0 flex items-center">%</div>
               </span>
             </div>
 

@@ -22,6 +22,7 @@ import { useWallets } from '../../wallet/hooks/useWallets';
 import { Button } from '../common/Button';
 import { ExternalLink } from '../common/ExternalLink';
 import { CustomMainnetChainWarning } from './CustomMainnetChainWarning';
+import { NetworkWalletLabel } from './NetworkWalletLabel';
 import { NovaMinimizedStateWarning } from './NovaMinimizedStateWarning';
 import { TransferDisabledDialog } from './TransferDisabledDialog';
 import { DestinationNetworkBox } from './TransferPanelMain/DestinationNetworkBox';
@@ -63,7 +64,7 @@ export function SwitchNetworksButton(props: React.ButtonHTMLAttributes<HTMLButto
   const disabled = isLoadingAccountType || isNetworkSwapBlocked;
 
   return (
-    <div className="z-[1] flex h-4 w-full items-center justify-center lg:h-2">
+    <div className="z-1 flex h-4 w-full items-center justify-center lg:h-2">
       <Button
         type="button"
         variant="tertiary"
@@ -151,7 +152,9 @@ export function NetworkContainer({
   children: React.ReactNode;
 }) {
   const {
+    sourceWallet: { ecosystem: sourceEcosystem },
     destinationWallet: {
+      ecosystem: destinationEcosystem,
       account: { address: walletAddress },
     },
   } = useWallets();
@@ -161,11 +164,12 @@ export function NetworkContainer({
     if (!customAddress) {
       return false;
     }
-    if (addressesEqual(customAddress, walletAddress)) {
+    // On a cross-ecosystem transfer the destination wallet isn't the sender, so it is shown too
+    if (sourceEcosystem === destinationEcosystem && addressesEqual(customAddress, walletAddress)) {
       return false;
     }
     return utils.isAddress(customAddress);
-  }, [customAddress, walletAddress]);
+  }, [customAddress, walletAddress, sourceEcosystem, destinationEcosystem]);
 
   return (
     <div className="rounded border border-white/10">
@@ -182,8 +186,11 @@ export function NetworkContainer({
           borderColor: theme.networkThemeOverrideColor,
         }}
       >
-        <div className="absolute left-0 top-0 h-full w-full bg-[-2px_0] bg-no-repeat bg-origin-content p-4 opacity-50" />
-        <div className="relative space-y-5 bg-contain bg-no-repeat p-4 sm:flex-row">{children}</div>
+        <div className="absolute top-0 left-0 h-full w-full bg-[-2px_0] bg-no-repeat bg-origin-content p-4 opacity-50" />
+        <div className="relative space-y-5 bg-contain bg-no-repeat p-4 sm:flex-row">
+          {children}
+          {sourceEcosystem !== destinationEcosystem && <NetworkWalletLabel chainId={network.id} />}
+        </div>
       </div>
     </div>
   );
@@ -196,9 +203,13 @@ export function TransferPanelMain() {
 
   const isCustomMainnetChain = useMemo(() => {
     const { isTestnet } = isNetwork(parentChain.id);
-    const { isCoreChain: isChildCoreChain } = isNetwork(childChain.id);
+    const { isCoreChain: isChildCoreChain, isNonArbitrumNetwork: isChildNonArbitrum } = isNetwork(
+      childChain.id,
+    );
 
-    if (isTestnet || isChildCoreChain) {
+    // A custom chain is an Arbitrum chain added by the user, so LiFi-only chains such as Elysium
+    // and Solana are never one
+    if (isTestnet || isChildCoreChain || isChildNonArbitrum) {
       return false;
     }
 

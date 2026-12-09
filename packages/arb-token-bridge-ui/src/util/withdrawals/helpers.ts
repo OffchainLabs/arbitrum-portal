@@ -21,7 +21,7 @@ import { getWithdrawalConfirmationDate } from '../../hooks/useTransferDuration';
 import { fetchEvmNativeCurrency } from '../../services/evm/nativeCurrency';
 import { addToLocalStorageObjectSequentially } from '../CommonUtils';
 import { fetchErc20Data } from '../TokenUtils';
-import { WithdrawalFromSubgraph } from './fetchWithdrawalsFromSubgraph';
+import { WithdrawalFromIndexer } from './fetchWithdrawalsFromIndexer';
 
 function findMatchingChildToParentEvent(
   events: ChildToParentTransactionEvent[],
@@ -51,7 +51,7 @@ function findMatchingChildToParentEvent(
 }
 
 /**
- * `l2TxHash` exists on result from subgraph
+ * `l2TxHash` exists on result from the indexer
  * `transactionHash` exists on result from event logs
  */
 export type EthWithdrawal = L2ToL1EventResult & {
@@ -281,12 +281,12 @@ export async function mapTokenWithdrawalFromEventLogsToL2ToL1EventResult({
   };
 }
 
-export async function mapWithdrawalFromSubgraphToL2ToL1EventResult({
+export async function mapWithdrawalFromIndexerToL2ToL1EventResult({
   withdrawal,
   l1Provider,
   l2Provider,
 }: {
-  withdrawal: WithdrawalFromSubgraph;
+  withdrawal: WithdrawalFromIndexer;
   l1Provider: Provider;
   l2Provider: Provider;
 }): Promise<L2ToL1EventResultPlus | undefined> {
@@ -300,7 +300,7 @@ export async function mapWithdrawalFromSubgraphToL2ToL1EventResult({
   if (withdrawal.type === 'TokenWithdrawal' && withdrawal.l1Token?.id) {
     event = findMatchingChildToParentEvent(events, undefined, withdrawal.l1Token.id);
   } else if (withdrawal.type === 'EthWithdrawal') {
-    // For ETH batch withdrawals from subgraph (extremely rare), match by callvalue
+    // For ETH batch withdrawals from the indexer (extremely rare), match by callvalue
     const match = events.find((e) => e.callvalue.eq(BigNumber.from(withdrawal.ethValue)));
     event = match ?? events[0];
   } else {

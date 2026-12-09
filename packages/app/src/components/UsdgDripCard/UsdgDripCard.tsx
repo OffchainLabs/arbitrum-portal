@@ -3,7 +3,7 @@
 import { ArrowTopRightOnSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import Image from 'next/image';
 import { twMerge } from 'tailwind-merge';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 import { ExternalLink } from '@/bridge/components/common/ExternalLink';
 import { useSiteBannerVisible } from '@/bridge/components/common/SiteBanner';
@@ -16,8 +16,7 @@ import { useUsdgDripCardStore } from './useUsdgDripCard';
 
 export function UsdgDripCard() {
   const { isOpen, dismiss } = useUsdgDripCardStore(
-    (state) => ({ isOpen: state.isOpen, dismiss: state.dismiss }),
-    shallow,
+    useShallow((state) => ({ isOpen: state.isOpen, dismiss: state.dismiss })),
   );
   const isBannerVisible = useSiteBannerVisible();
   const { embedMode } = useMode();
@@ -45,11 +44,11 @@ export function UsdgDripCard() {
             // width, with nothing to clear at the bottom edge
             'inset-x-4 bottom-4'
           : [
-              'inset-x-4 bottom-[calc(theme(navbar.mobileBottom)+16px)]',
+              'inset-x-4 bottom-[calc(var(--navbar-mobileBottom)+16px)]',
               'md:inset-x-auto md:bottom-auto md:right-0 md:w-[360px] md:rounded-r-none md:border-r-0',
-              'md:top-[calc(theme(navbar.desktop)+theme(navbar.spacing))]',
+              'md:top-[calc(var(--navbar-desktop)+(var(--navbar-spacing)))]',
               isBannerVisible &&
-                'md:top-[calc(theme(navbar.desktop)+theme(navbar.bannerDesktop)+theme(navbar.spacing))]',
+                'md:top-[calc(var(--navbar-desktop)+(var(--navbar-bannerDesktop))+(var(--navbar-spacing)))]',
             ],
       )}
     >

@@ -2,15 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChainId } from '../../../types/ChainId';
 import { fetchDeposits } from '../fetchDeposits';
-import { fetchDepositsFromSubgraph } from '../fetchDepositsFromSubgraph';
-import { fetchEthDepositsToCustomDestinationFromSubgraph } from '../fetchEthDepositsToCustomDestinationFromSubgraph';
+import { fetchDepositsFromIndexer } from '../fetchDepositsFromIndexer';
+import { fetchEthDepositsToCustomDestinationFromIndexer } from '../fetchEthDepositsToCustomDestinationFromIndexer';
 
-vi.mock('../fetchDepositsFromSubgraph', () => ({
-  fetchDepositsFromSubgraph: vi.fn(),
+vi.mock('../fetchDepositsFromIndexer', () => ({
+  fetchDepositsFromIndexer: vi.fn(),
 }));
 
-vi.mock('../fetchEthDepositsToCustomDestinationFromSubgraph', () => ({
-  fetchEthDepositsToCustomDestinationFromSubgraph: vi.fn(),
+vi.mock('../fetchEthDepositsToCustomDestinationFromIndexer', () => ({
+  fetchEthDepositsToCustomDestinationFromIndexer: vi.fn(),
 }));
 
 // Whole module, not `importOriginal`: evaluating the real one reaches `networks`,
@@ -21,9 +21,9 @@ vi.mock('../../../hooks/useNativeCurrency', () => ({
   ),
 }));
 
-const fetchDepositsFromSubgraphMock = vi.mocked(fetchDepositsFromSubgraph);
-const fetchEthDepositsToCustomDestinationFromSubgraphMock = vi.mocked(
-  fetchEthDepositsToCustomDestinationFromSubgraph,
+const fetchDepositsFromIndexerMock = vi.mocked(fetchDepositsFromIndexer);
+const fetchEthDepositsToCustomDestinationFromIndexerMock = vi.mocked(
+  fetchEthDepositsToCustomDestinationFromIndexer,
 );
 
 const params = {
@@ -39,18 +39,18 @@ const params = {
 describe.sequential('fetchDeposits', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    fetchDepositsFromSubgraphMock.mockResolvedValue([]);
-    fetchEthDepositsToCustomDestinationFromSubgraphMock.mockResolvedValue([]);
+    fetchDepositsFromIndexerMock.mockResolvedValue([]);
+    fetchEthDepositsToCustomDestinationFromIndexerMock.mockResolvedValue([]);
   });
 
   it('propagates a history failure instead of returning an empty list', async () => {
-    fetchDepositsFromSubgraphMock.mockRejectedValue(new Error('/api/deposits failed with 502'));
+    fetchDepositsFromIndexerMock.mockRejectedValue(new Error('/api/deposits failed with 502'));
 
     await expect(fetchDeposits(params)).rejects.toThrow('502');
   });
 
   it('propagates a custom-destination failure too', async () => {
-    fetchEthDepositsToCustomDestinationFromSubgraphMock.mockRejectedValue(
+    fetchEthDepositsToCustomDestinationFromIndexerMock.mockRejectedValue(
       new Error('/api/eth-deposits-custom-destination failed with 502'),
     );
 
@@ -73,7 +73,7 @@ describe.sequential('fetchDeposits', () => {
 
   it('keeps isClassic from a custom-destination deposit', async () => {
     vi.stubEnv('NEXT_PUBLIC_SHOW_CLASSIC_DEPOSITS', 'true');
-    fetchEthDepositsToCustomDestinationFromSubgraphMock.mockResolvedValue([
+    fetchEthDepositsToCustomDestinationFromIndexerMock.mockResolvedValue([
       classicCustomDestinationDeposit,
     ]);
 
@@ -88,7 +88,7 @@ describe.sequential('fetchDeposits', () => {
 
   it('hides a classic custom-destination deposit when classic deposits are off', async () => {
     vi.stubEnv('NEXT_PUBLIC_SHOW_CLASSIC_DEPOSITS', 'false');
-    fetchEthDepositsToCustomDestinationFromSubgraphMock.mockResolvedValue([
+    fetchEthDepositsToCustomDestinationFromIndexerMock.mockResolvedValue([
       classicCustomDestinationDeposit,
       { ...classicCustomDestinationDeposit, isClassic: false, transactionHash: '0x01' },
     ]);
@@ -105,7 +105,7 @@ describe.sequential('fetchDeposits', () => {
   it('resolves empty when neither source has anything to report', async () => {
     await expect(fetchDeposits(params)).resolves.toEqual([]);
 
-    expect(fetchDepositsFromSubgraphMock).toHaveBeenCalled();
-    expect(fetchEthDepositsToCustomDestinationFromSubgraphMock).toHaveBeenCalled();
+    expect(fetchDepositsFromIndexerMock).toHaveBeenCalled();
+    expect(fetchEthDepositsToCustomDestinationFromIndexerMock).toHaveBeenCalled();
   });
 });

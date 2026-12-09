@@ -9,7 +9,6 @@ import { useDebounce } from '@uidotdev/usehooks';
 import React, { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AutoSizer, List, ListRowProps } from 'react-virtualized';
 import { twMerge } from 'tailwind-merge';
-import { useAccount } from 'wagmi';
 import { Chain } from 'wagmi/chains';
 
 import { Tooltip } from '@/app/components/common/Tooltip';
@@ -29,6 +28,7 @@ import { formatAmount } from '../../util/NumberUtils';
 import { getBridgeUiConfigForChain } from '../../util/bridgeUiConfig';
 import { getChainMetadata } from '../../util/networkMetadata';
 import { getNetworkName, isCoreChainForDisplay, isNetwork } from '../../util/networks';
+import { useWalletForChain, useWallets } from '../../wallet/hooks/useWallets';
 import { useIsSwapTransfer } from '../TransferPanel/hooks/useIsSwapTransfer';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
@@ -100,8 +100,8 @@ function ChainTypeInfoRow({
       className={twMerge(
         'px-5 pt-4 pb-1',
         !isOrbitGroup &&
-          'before:-mt-4 before:mb-4 before:block before:h-[1px] before:w-full before:bg-white/30',
-        isCoreGroup && 'before:h-[0px]',
+          'before:-mt-4 before:mb-4 before:block before:h-px before:w-full before:bg-white/30',
+        isCoreGroup && 'before:h-0',
       )}
     >
       <div className="flex flex-row flex-nowrap items-center justify-between">
@@ -170,22 +170,27 @@ export function NetworkButton({
   );
 }
 
-function NetworkRow({
+export function NetworkRow({
   chainId,
   isSelected,
+  isConnected,
   style,
   onClick,
   close,
 }: {
   chainId: ChainId;
   isSelected: boolean;
+  /** Whether any wallet is connected, so the column lists balances rather than native tokens */
+  isConnected: boolean;
   style: CSSProperties;
   onClick: (value: Chain) => void;
   close: (focusableElement?: HTMLElement) => void;
 }) {
   const { network, nativeTokenData } = getBridgeUiConfigForChain(chainId);
   const chain = getChainMetadata(chainId);
-  const { address: walletAddress } = useAccount();
+  const {
+    account: { address: walletAddress },
+  } = useWalletForChain(chainId);
   const {
     data: balanceState,
     isLoading: isLoadingBalance,
@@ -214,7 +219,8 @@ function NetworkRow({
         <span className="truncate text-base">{network.name}</span>
 
         <div className="text-xs leading-none text-white/70">
-          {!walletAddress && (
+          {/* Under "Native Balance", a row whose wallet isn't connected has no balance to show */}
+          {!walletAddress && !isConnected && (
             <Tooltip content={`${nativeTokenData?.symbol ?? 'ETH'} is the native token`}>
               <span className="leading-none text-white/70">{nativeTokenData?.symbol ?? 'ETH'}</span>
             </Tooltip>
@@ -292,7 +298,11 @@ export function NetworksPanel({
   const listRef = useRef<List>(null);
   const [isTestnetMode] = useIsTestnetMode();
   const { embedMode } = useMode();
-  const { isConnected } = useAccount();
+  const {
+    sourceWallet: { isConnected: isSourceWalletConnected },
+    destinationWallet: { isConnected: isDestinationWalletConnected },
+  } = useWallets();
+  const isConnected = isSourceWalletConnected || isDestinationWalletConnected;
   const showNovaWarningBanner = chainIds.includes(ChainId.ArbitrumNova);
 
   const networksToShow = useMemo(() => {
@@ -420,7 +430,7 @@ export function NetworksPanel({
           <div style={style} className="px-5">
             <ExternalLink
               href={NOVA_MINIMIZED_STATE_LINK}
-              className="mt-2 flex items-center justify-between gap-1 whitespace-normal rounded bg-destructive/20 px-[10px] py-[15px] text-xs text-destructive"
+              className="mt-2 flex items-center justify-between gap-1 rounded bg-destructive/20 px-[10px] py-[15px] text-xs whitespace-normal text-destructive"
             >
               <span className="flex items-center gap-1">
                 <ShieldExclamationIcon className="h-4 w-4 shrink-0 text-destructive" />
@@ -441,6 +451,7 @@ export function NetworksPanel({
           style={style}
           chainId={networkOrChainTypeName}
           isSelected={networkOrChainTypeName === selectedChainId}
+          isConnected={isConnected}
           onClick={onNetworkRowClick}
           close={close}
         />
@@ -464,7 +475,7 @@ export function NetworksPanel({
         showSearch={showSearch}
         isDialog
       >
-        <div className="min-h-0 h-full flex-1">
+        <div className="h-full min-h-0 flex-1">
           <AutoSizer>
             {({ height, width }) => (
               <List
@@ -547,7 +558,7 @@ export const NetworkSelectionContainer = React.memo(
           actionButtonProps={{ hidden: true }}
           isFooterHidden={true}
           className={twMerge(
-            'h-[100dvh] overflow-hidden md:h-[calc(100vh_-_220px)] md:max-h-[900px] md:max-w-[500px]',
+            'h-dvh overflow-hidden md:h-[calc(100vh-220px)] md:max-h-[900px] md:max-w-[500px]',
             embedMode && 'md:h-full',
           )}
         >

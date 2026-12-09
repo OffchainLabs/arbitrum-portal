@@ -2,7 +2,7 @@
 // Builds the e2e job matrix: one job per shard in specfiles.json per testnode variant.
 // Shards marked regularOnly read Ethereum/Sepolia history rather than the testnode, so they
 // run once, against the L2 variant.
-const shards = require('../../packages/arb-token-bridge-ui/tests/e2e/specfiles.json');
+import shards from '../../packages/arb-token-bridge-ui/tests/e2e/specfiles.json' with { type: 'json' };
 
 const variants = [
   { type: 'regular', typeName: '', tag: 'l2' },

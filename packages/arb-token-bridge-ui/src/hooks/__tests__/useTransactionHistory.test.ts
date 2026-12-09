@@ -1,3 +1,4 @@
+import { ParentToChildMessageStatus } from '@arbitrum/sdk';
 import type { RouteExtended } from '@lifi/sdk';
 import * as lifiSdk from '@lifi/sdk';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
@@ -24,6 +25,7 @@ import {
   createMockLifiPartialTransaction,
   createMockLifiTransaction,
 } from '../../test-utils/lifi';
+import type { Transaction } from '../../types/Transactions';
 import type { EvmAddress, SolanaAddress } from '../../util/AddressUtils';
 import { getLifiRouteHistorySteps, getLifiTransactionSnapshot } from '../../util/LifiRouteUtils';
 import {
@@ -58,6 +60,11 @@ const secondResolvedBatchTxHash =
 const acceptedSourceTxHash = '0x7aca61daf6b90259aa8e40a57cba32a234650fa681691c53a0de09187226694c';
 
 const getCallsStatusMock = vi.hoisted(() => vi.fn());
+const depositHistory = vi.hoisted(() => ({
+  deposits: [] as Transaction[],
+  failingTxIds: new Set<string>(),
+  transformedTxIds: [] as string[],
+}));
 
 vi.mock('@lifi/sdk', async (importActual) => ({
   ...(await importActual<typeof import('@lifi/sdk')>()),
@@ -181,13 +188,63 @@ vi.mock('../../token-bridge-sdk/utils', async (actual) => ({
   }),
 }));
 
-vi.mock('../../util/deposits/fetchDeposits', () => ({ fetchDeposits: async () => [] }));
+vi.mock('../../util/deposits/fetchDeposits', () => ({
+  fetchDeposits: async ({
+    parentChainId,
+    l2Provider,
+  }: {
+    parentChainId: number;
+    l2Provider: { getNetwork: () => Promise<{ chainId: number }> };
+  }) => {
+    const { chainId } = await l2Provider.getNetwork();
+    return depositHistory.deposits.filter(
+      (tx) => tx.parentChainId === parentChainId && tx.childChainId === chainId,
+    );
+  },
+}));
+vi.mock('../../util/deposits/helpers', async (importActual) => ({
+  ...(await importActual<typeof import('../../util/deposits/helpers')>()),
+  updateAdditionalDepositData: async (tx: Transaction) => {
+    depositHistory.transformedTxIds.push(tx.txID);
+    // an RPC round trip, so a page fetch and a retry can overlap
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    if (depositHistory.failingTxIds.has(tx.txID)) {
+      throw new Error('RPC unavailable');
+    }
+    return tx;
+  },
+}));
 vi.mock('../../util/withdrawals/fetchWithdrawals', () => ({ fetchWithdrawals: async () => [] }));
 
 vi.mock('@wagmi/core', async (importActual) => ({
   ...(await importActual()),
   getCallsStatus: getCallsStatusMock,
 }));
+
+function createDepositTestTransaction(index: number): Transaction {
+  return {
+    type: 'deposit-l1',
+    status: 'success',
+    direction: 'deposit',
+    source: 'event_logs',
+    value: '1',
+    assetName: 'ETH',
+    assetType: AssetType.ETH,
+    sender: MERGE_TEST_ADDRESS,
+    destination: MERGE_TEST_ADDRESS,
+    txID: `0x${String(index).padStart(64, '0')}`,
+    timestampCreated: String(Date.now() - index * 60_000),
+    l1NetworkID: '1',
+    l2NetworkID: '42161',
+    parentChainId: 1,
+    childChainId: 42161,
+    parentToChildMsgData: {
+      status: ParentToChildMessageStatus.REDEEMED,
+      retryableCreationTxID: `0x${String(index).padStart(64, '0')}`,
+      fetchingUpdate: false,
+    },
+  };
+}
 
 function createBatchedLifiTestTransaction(routeId: string): LifiMergedTransaction {
   return {
@@ -292,6 +349,125 @@ describe.sequential('useTransactionHistory', () => {
       ).toEqual([completedTransaction]);
     },
   );
+
+  it('retries failed pages on resume and keeps the loaded and newly loaded transactions', async () => {
+    depositHistory.deposits = Array.from({ length: 10 }, (_, index) =>
+      createDepositTestTransaction(index + 1),
+    );
+    depositHistory.deposits.slice(3, 9).forEach((tx) => depositHistory.failingTxIds.add(tx.txID));
+
+    try {
+      const { result } = renderHook(
+        () => useTransactionHistory(MERGE_TEST_ADDRESS, { runFetcher: true }),
+        { wrapper: createWalletWrapper(MERGE_TEST_ADDRESS) },
+      );
+
+      await waitFor(() => expect(result.current.failedTxs).toHaveLength(6));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.transactions).toHaveLength(3);
+      expect(result.current.completed).toBe(false);
+
+      depositHistory.failingTxIds.clear();
+      act(() => result.current.resume());
+
+      await waitFor(() => {
+        expect(result.current.failedTxs).toHaveLength(0);
+        expect(result.current.transactions).toHaveLength(10);
+      });
+      expect(result.current.transactions.map((tx) => tx.txId).sort()).toEqual(
+        depositHistory.deposits.map((tx) => tx.txID).sort(),
+      );
+      expect(result.current.completed).toBe(true);
+    } finally {
+      depositHistory.deposits = [];
+      depositHistory.failingTxIds.clear();
+    }
+  });
+
+  it('fetches the new page once when resuming during an outage, then retries at the end of the list', async () => {
+    depositHistory.deposits = Array.from({ length: 10 }, (_, index) =>
+      createDepositTestTransaction(index + 1),
+    );
+    depositHistory.deposits.slice(3).forEach((tx) => depositHistory.failingTxIds.add(tx.txID));
+
+    try {
+      const { result } = renderHook(
+        () => useTransactionHistory(MERGE_TEST_ADDRESS, { runFetcher: true }),
+        { wrapper: createWalletWrapper(MERGE_TEST_ADDRESS) },
+      );
+
+      await waitFor(() => expect(result.current.failedTxs).toHaveLength(6));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      depositHistory.transformedTxIds = [];
+      act(() => result.current.resume());
+
+      await waitFor(() => expect(result.current.failedTxs).toHaveLength(7));
+      await waitFor(() => {
+        const timesTransformed = (txId: string) =>
+          depositHistory.transformedTxIds.filter((id) => id === txId).length;
+        expect(timesTransformed(depositHistory.deposits[9]!.txID)).toBe(1);
+        depositHistory.deposits
+          .slice(3, 9)
+          .forEach((tx) => expect(timesTransformed(tx.txID)).toBe(1));
+      });
+      expect(result.current.transactions).toHaveLength(3);
+      await waitFor(() => expect(result.current.completed).toBe(true));
+
+      depositHistory.failingTxIds.clear();
+      act(() => result.current.retryFailedTxs());
+
+      await waitFor(() => {
+        expect(result.current.failedTxs).toHaveLength(0);
+        expect(result.current.transactions).toHaveLength(10);
+      });
+    } finally {
+      depositHistory.deposits = [];
+      depositHistory.failingTxIds.clear();
+      depositHistory.transformedTxIds = [];
+    }
+  });
+
+  it('keeps the status update callback across renders', async () => {
+    const { result, rerender } = renderHook(() => useTransactionHistory(MERGE_TEST_ADDRESS), {
+      wrapper: createWalletWrapper(MERGE_TEST_ADDRESS),
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const { updatePendingTransaction } = result.current;
+
+    rerender();
+
+    expect(result.current.updatePendingTransaction).toBe(updatePendingTransaction);
+  });
+
+  it('keeps a LiFi transfer completed when the history mounts again', async () => {
+    const pending = { ...lifiTestBaseTx, txId: acceptedSourceTxHash, createdAt: Date.now() };
+    const completed = {
+      ...pending,
+      status: WithdrawalStatus.CONFIRMED,
+      destinationStatus: WithdrawalStatus.CONFIRMED,
+    };
+    useLifiMergedTransactionCacheStore.getState().addTransaction(pending);
+    vi.spyOn(transactionHelpers, 'getUpdatedLifiTransfer').mockResolvedValue(completed);
+    const wrapper = createWalletWrapper(MERGE_TEST_ADDRESS);
+    const renderHistory = () =>
+      renderHook(() => useTransactionHistory(MERGE_TEST_ADDRESS, { runFetcher: true }), {
+        wrapper,
+      });
+
+    const { result, unmount } = renderHistory();
+    await waitFor(() => expect(result.current.transactions).toHaveLength(1));
+    await act(async () => {
+      await result.current.updatePendingTransaction(pending);
+    });
+    expect(result.current.transactions.map(transactionHelpers.isTxCompleted)).toEqual([true]);
+    unmount();
+
+    // Leaving the history tab and coming back resets its pages from the SWR cache
+    const { result: remounted } = renderHistory();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(remounted.current.transactions.map(transactionHelpers.isTxCompleted)).toEqual([true]);
+  });
 
   it('shows the rejected destination batch instead of an older pending history page', () => {
     const pending = createMockLifiBatchedTransaction();

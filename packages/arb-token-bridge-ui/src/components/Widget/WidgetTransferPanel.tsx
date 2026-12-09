@@ -1,6 +1,6 @@
 import { twMerge } from 'tailwind-merge';
-import { useAccount } from 'wagmi';
 
+import { useWallets } from '../../wallet/hooks/useWallets';
 import { MoveFundsButton } from '../TransferPanel/MoveFundsButton';
 import { ReceiveFundsHeader } from '../TransferPanel/ReceiveFundsHeader';
 import { ToSConfirmationCheckbox } from '../TransferPanel/ToSConfirmationCheckbox';
@@ -31,7 +31,9 @@ export function WidgetTransferPanel({
   tokenImportDialogProps,
   closeWithResetTokenImportDialog,
 }: WidgetTransferPanelProps) {
-  const { isConnected } = useAccount();
+  const {
+    sourceWallet: { isConnected },
+  } = useWallets();
 
   return (
     <>
@@ -60,7 +62,7 @@ export function WidgetTransferPanel({
               <WidgetRoutes />
             </div>
 
-            <div className="flex flex-col gap-2 max-[850px]:fixed max-[850px]:left-0 max-[850px]:bottom-0 max-[850px]:w-full max-[850px]:p-4 max-[850px]:bg-widget-background z-10">
+            <div className="z-10 flex flex-col gap-2 max-[850px]:fixed max-[850px]:bottom-0 max-[850px]:left-0 max-[850px]:w-full max-[850px]:bg-widget-background max-[850px]:p-4">
               <ToSConfirmationCheckbox />
 
               {isConnected ? (

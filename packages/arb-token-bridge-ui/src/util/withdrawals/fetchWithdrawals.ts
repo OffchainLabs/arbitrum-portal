@@ -6,7 +6,7 @@ import { WithdrawalInitiated } from '../../hooks/arbTokenBridge.types';
 import { Withdrawal } from '../../hooks/useTransactionHistory';
 import { getNonce } from '../AddressUtils';
 import { backOff, wait } from '../ExponentialBackoffUtils';
-import { fetchLatestIndexedBlockNumber } from '../SubgraphUtils';
+import { fetchLatestIndexedBlockNumber } from '../IndexerUtils';
 import { fetchL2Gateways } from '../fetchL2Gateways';
 import { isAlchemyChain, isNetwork } from '../networks';
 import { fetchETHWithdrawalsFromEventLogs } from './fetchETHWithdrawalsFromEventLogs';
@@ -14,7 +14,7 @@ import {
   Query,
   fetchTokenWithdrawalsFromEventLogsSequentially,
 } from './fetchTokenWithdrawalsFromEventLogsSequentially';
-import { fetchWithdrawalsFromSubgraph } from './fetchWithdrawalsFromSubgraph';
+import { fetchWithdrawalsFromIndexer } from './fetchWithdrawalsFromIndexer';
 import { attachTimestampToTokenWithdrawal } from './helpers';
 
 async function getGateways(provider: Provider): Promise<{
@@ -215,7 +215,7 @@ export async function fetchWithdrawals({
     lastIndexedBlock > 0 ? Math.max(fromBlock, Math.min(lastIndexedBlock, head)) : fromBlock;
 
   const indexedWithdrawals = (
-    await fetchWithdrawalsFromSubgraph({
+    await fetchWithdrawalsFromIndexer({
       sender,
       receiver,
       fromBlock,
@@ -233,16 +233,20 @@ export async function fetchWithdrawals({
     childChainId: l2ChainID,
   }));
 
-  const eventLogWithdrawals = await fetchWithdrawalsUsingEventLogs({
-    sender,
-    receiver,
-    fromBlock: indexedBoundary,
-    toBlock,
-    parentChainId,
-    l2ChainId: l2ChainID,
-    l2Provider,
-    forceFetchReceived,
-  });
+  // the indexer covers everything up to head, and a scan from head + 1 to 'latest' is rejected
+  const eventLogWithdrawals =
+    lastIndexedBlock >= head
+      ? []
+      : await fetchWithdrawalsUsingEventLogs({
+          sender,
+          receiver,
+          fromBlock: indexedBoundary,
+          toBlock,
+          parentChainId,
+          l2ChainId: l2ChainID,
+          l2Provider,
+          forceFetchReceived,
+        });
 
   return [...eventLogWithdrawals, ...indexedWithdrawals];
 }

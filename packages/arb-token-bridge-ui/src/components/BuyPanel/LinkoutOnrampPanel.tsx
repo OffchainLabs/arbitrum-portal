@@ -19,17 +19,17 @@ export function LinkoutOnrampPanel({ serviceSlug }: { serviceSlug: string }) {
   return (
     <div
       className={twMerge(
-        'relative bg-white/10 rounded-md border border-white/30 px-5 pt-14  pb-6 text-white -mx-4 md:mx-0 w-[calc(100%_+_40px)] md:w-full',
+        'relative bg-white/10 rounded-md border border-white/30 px-5 pt-14  pb-6 text-white -mx-4 md:mx-0 w-[calc(100%+40px)] md:w-full',
         embedMode && 'mx-auto max-w-[540px]',
       )}
     >
       <div className="flex items-start justify-center gap-4">
-        <div className="shrink-0 rounded-md overflow-hidden">
+        <div className="shrink-0 overflow-hidden rounded-md">
           <Image src={service.logo} alt={service.name} width={48} height={48} />
         </div>
         <div className="flex flex-col gap-1">
           <h2 className="text-xl">{service.name}</h2>
-          <p className="text-sm max-w-md">
+          <p className="max-w-md text-sm">
             Buy and transfer instantly using your debit card or bank account with {service.name}.
           </p>
         </div>

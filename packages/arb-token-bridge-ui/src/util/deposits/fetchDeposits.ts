@@ -6,13 +6,13 @@ import { AssetType } from '../../hooks/arbTokenBridge.types';
 import { fetchEvmNativeCurrency } from '../../services/evm/nativeCurrency';
 import { Transaction } from '../../types/Transactions';
 import {
-  FetchDepositsFromSubgraphResult,
-  fetchDepositsFromSubgraph,
-} from './fetchDepositsFromSubgraph';
+  FetchDepositsFromIndexerResult,
+  fetchDepositsFromIndexer,
+} from './fetchDepositsFromIndexer';
 import {
-  FetchEthDepositsToCustomDestinationFromSubgraphResult,
-  fetchEthDepositsToCustomDestinationFromSubgraph,
-} from './fetchEthDepositsToCustomDestinationFromSubgraph';
+  FetchEthDepositsToCustomDestinationFromIndexerResult,
+  fetchEthDepositsToCustomDestinationFromIndexer,
+} from './fetchEthDepositsToCustomDestinationFromIndexer';
 
 export type FetchDepositParams = {
   sender?: string;
@@ -26,7 +26,7 @@ export type FetchDepositParams = {
   searchString?: string;
 };
 
-/* Fetch complete deposits - both ETH and Token deposits from subgraph into one list */
+/* Fetch complete deposits - both ETH and Token deposits from the indexer into one list */
 /* Also fills in any additional data required per transaction for our UI logic to work well */
 /* TODO : Add event logs as well */
 export const fetchDeposits = async ({
@@ -52,7 +52,7 @@ export const fetchDeposits = async ({
     fromBlock = 0;
   }
 
-  const subgraphParams = {
+  const indexerParams = {
     sender,
     receiver,
     fromBlock,
@@ -63,17 +63,17 @@ export const fetchDeposits = async ({
     searchString,
   };
 
-  const [depositsFromSubgraph, ethDepositsToCustomDestinationFromSubgraph] = await Promise.all([
-    fetchDepositsFromSubgraph(subgraphParams),
-    fetchEthDepositsToCustomDestinationFromSubgraph(subgraphParams),
+  const [depositsFromIndexer, ethDepositsToCustomDestinationFromIndexer] = await Promise.all([
+    fetchDepositsFromIndexer(indexerParams),
+    fetchEthDepositsToCustomDestinationFromIndexer(indexerParams),
   ]);
 
   const showDeposit = (deposit: { isClassic: boolean }) =>
     process.env.NEXT_PUBLIC_SHOW_CLASSIC_DEPOSITS === 'false' ? !deposit.isClassic : true;
 
-  const mappedDepositsFromSubgraph: Transaction[] = depositsFromSubgraph
+  const mappedDepositsFromIndexer: Transaction[] = depositsFromIndexer
     .filter(showDeposit)
-    .map((tx: FetchDepositsFromSubgraphResult) => {
+    .map((tx: FetchDepositsFromIndexerResult) => {
       const isEthDeposit = tx.type === 'EthDeposit';
 
       const assetDetails = {
@@ -121,10 +121,10 @@ export const fetchDeposits = async ({
       };
     });
 
-  const mappedEthDepositsToCustomDestinationFromSubgraph: Transaction[] =
-    ethDepositsToCustomDestinationFromSubgraph
+  const mappedEthDepositsToCustomDestinationFromIndexer: Transaction[] =
+    ethDepositsToCustomDestinationFromIndexer
       .filter(showDeposit)
-      .map((tx: FetchEthDepositsToCustomDestinationFromSubgraphResult) => {
+      .map((tx: FetchEthDepositsToCustomDestinationFromIndexerResult) => {
         return {
           type: 'deposit-l1',
           status: 'pending',
@@ -149,7 +149,7 @@ export const fetchDeposits = async ({
         };
       });
 
-  return [...mappedDepositsFromSubgraph, ...mappedEthDepositsToCustomDestinationFromSubgraph].sort(
+  return [...mappedDepositsFromIndexer, ...mappedEthDepositsToCustomDestinationFromIndexer].sort(
     (a, b) => Number(b.timestampCreated) - Number(a.timestampCreated),
   );
 };

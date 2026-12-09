@@ -16,7 +16,8 @@ import type { Transfer, Withdrawal } from '../../hooks/useTransactionHistory';
 import { MergedTransaction } from '../../state/app/state';
 import { parseSWRResponse } from '../../state/cctpState';
 import { ChainId } from '../../types/ChainId';
-import { ecosystems } from '../../wallet/ecosystems';
+import { ecosystems, getLifiOnlyChains, isLifiOnlyChain } from '../../wallet/ecosystems';
+import { findWalletEcosystem } from '../../wallet/getWalletEcosystem';
 import { isValidTransactionId } from '../AddressUtils';
 import { fetchCCTPDeposits, fetchCCTPWithdrawals } from '../cctp/fetchCCTP';
 import { fetchDeposits } from '../deposits/fetchDeposits';
@@ -177,8 +178,12 @@ export async function fetchTransactionsByTxHash({
   }
 
   const limit = pLimit(10);
+  // Only EVM chains have a receipt for an EVM hash, e.g. Solana LiFi routes are in the probe set too
+  const evmProbeChainIds = probeChainIds.filter(
+    (chainId) => findWalletEcosystem(chainId) === 'evm',
+  );
   const probeResults = await Promise.all(
-    probeChainIds.map((chainId) => limit(() => getReceiptForChain({ txHash, chainId }))),
+    evmProbeChainIds.map((chainId) => limit(() => getReceiptForChain({ txHash, chainId }))),
   );
 
   const receipts = probeResults.filter(
@@ -186,8 +191,17 @@ export async function fetchTransactionsByTxHash({
       typeof result === 'object' && result !== null,
   );
 
+  // History still probes chains whose flag is off, so their past transfers resolve. Their RPC may be
+  // down while they are off, so only a failure on an enabled chain makes "not found" unreliable
+  const enabledLifiOnlyChainIds = getLifiOnlyChains().map((chain) => chain.id);
+  const hasFailedEnabledChain = evmProbeChainIds.some(
+    (chainId, index) =>
+      probeResults[index] === 'failed' &&
+      (!isLifiOnlyChain(chainId) || enabledLifiOnlyChainIds.includes(chainId)),
+  );
+
   // with no receipt found and a chain unreachable, "not found" could be a lie
-  if (receipts.length === 0 && probeResults.includes('failed')) {
+  if (receipts.length === 0 && hasFailedEnabledChain) {
     throw new Error(UNCHECKED_CHAINS_ERROR);
   }
 

@@ -140,6 +140,27 @@ describe.sequential('getCctpSubgraphClient', () => {
     expect(fetchStub.urls).toEqual([]);
   });
 
+  // Replaces apollo-link-timeout, which only supports Apollo Client 3.
+  it('aborts a request after the 15s timeout', async () => {
+    stubIndexerApiUrlByChain({ [ChainId.Ethereum]: indexerOrigin });
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        init?.signal?.throwIfAborted();
+        return emptyResult();
+      }),
+    );
+
+    const getCctpSubgraphClient = await loadGetCctpSubgraphClient();
+
+    await expect(
+      getCctpSubgraphClient(ChainId.Ethereum).query<{ messageSents: { id: string }[] }>({ query }),
+    ).rejects.toThrow();
+    expect(timeoutSpy).toHaveBeenCalledWith(15_000);
+    timeoutSpy.mockRestore();
+  });
+
   it('throws for a chain CCTP does not support', async () => {
     const getCctpSubgraphClient = await loadGetCctpSubgraphClient();
 
@@ -149,40 +170,16 @@ describe.sequential('getCctpSubgraphClient', () => {
   });
 });
 
-async function importSubgraphClientsWithApiKeysStubbed() {
-  vi.resetModules();
-  vi.stubEnv('THE_GRAPH_NETWORK_API_KEY', 'the-graph-key');
-  vi.stubEnv('SELF_HOSTED_SUBGRAPH_API_KEY', 'self-hosted-key');
-  const { getL1SubgraphClient, getL2SubgraphClient } = await import('../ServerSubgraphUtils');
-  return { getL1SubgraphClient, getL2SubgraphClient };
-}
+describe('getQueryData', () => {
+  it('returns the query data', async () => {
+    const { getQueryData } = await import('../ServerSubgraphUtils');
 
-describe.sequential('getL1SubgraphClient / getL2SubgraphClient', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.resetModules();
+    expect(getQueryData({ data: { messageSents: [] } })).toEqual({ messageSents: [] });
   });
 
-  it('resolves both Nova subgraphs', async () => {
-    const { getL1SubgraphClient, getL2SubgraphClient } =
-      await importSubgraphClientsWithApiKeysStubbed();
+  it('throws when the query returned no data', async () => {
+    const { getQueryData } = await import('../ServerSubgraphUtils');
 
-    expect(getL1SubgraphClient(ChainId.ArbitrumNova).source).toBe('l1-arbitrum-nova');
-    expect(getL2SubgraphClient(ChainId.ArbitrumNova).source).toBe('l2-arbitrum-nova');
-  });
-
-  it.each([
-    ['Arbitrum One', ChainId.ArbitrumOne],
-    ['Arbitrum Sepolia', ChainId.ArbitrumSepolia],
-  ])('throws for %s, now served by the indexer', async (_label, chainId) => {
-    const { getL1SubgraphClient, getL2SubgraphClient } =
-      await importSubgraphClientsWithApiKeysStubbed();
-
-    expect(() => getL1SubgraphClient(chainId)).toThrow(
-      `[getL1SubgraphClient] unsupported chain: ${chainId}`,
-    );
-    expect(() => getL2SubgraphClient(chainId)).toThrow(
-      `[getL2SubgraphClient] unsupported chain: ${chainId}`,
-    );
+    expect(() => getQueryData({ data: undefined })).toThrow('Subgraph query returned no data');
   });
 });

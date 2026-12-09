@@ -1,21 +1,19 @@
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { ExclamationCircleIcon } from '@heroicons/react/24/solid';
 import { BigNumber, utils } from 'ethers';
-import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import React, { PropsWithChildren, memo, useMemo } from 'react';
+import React, { memo, useMemo } from 'react';
 import { twMerge } from 'tailwind-merge';
 import { Chain } from 'viem';
 import { useAccount, useBalance } from 'wagmi';
 import { create } from 'zustand';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 import { useETHPrice } from '../../hooks/useETHPrice';
 import { useMode } from '../../hooks/useMode';
 import { useNativeCurrency } from '../../hooks/useNativeCurrency';
 import { ChainId } from '../../types/ChainId';
 import { formatAmount, formatUSD } from '../../util/NumberUtils';
-import { isOnrampEnabled, isOnrampServiceEnabled } from '../../util/featureFlag';
 import { getNetworkName } from '../../util/networks';
 import { TokenLogoFallback } from '../TransferPanel/TokenInfo';
 import { Button } from '../common/Button';
@@ -28,38 +26,9 @@ import { SearchPanel } from '../common/SearchPanel/SearchPanel';
 import { Loader } from '../common/atoms/Loader';
 import { Homepage } from './Homepage';
 import { LinkoutOnrampPanel } from './LinkoutOnrampPanel';
-import { MoonPayPanel, MoonPaySkeleton } from './MoonPayPanel';
 import { onrampServices } from './utils';
 
-const MoonPayProvider = dynamic(
-  () => import('@moonpay/moonpay-react').then((mod) => mod.MoonPayProvider),
-  {
-    ssr: false,
-    loading: () => <MoonPaySkeleton />,
-  },
-);
-
-const isMoonPayEnabled = isOnrampServiceEnabled('moonpay');
-
-function OnRampProviders({ children }: PropsWithChildren) {
-  if (!isOnrampEnabled()) {
-    return children;
-  }
-
-  if (!isMoonPayEnabled) {
-    return children;
-  }
-
-  const moonPayApiKey = process.env.NEXT_PUBLIC_MOONPAY_PK;
-
-  if (typeof moonPayApiKey === 'undefined') {
-    throw new Error('NEXT_PUBLIC_MOONPAY_PK variable missing.');
-  }
-
-  return <MoonPayProvider apiKey={moonPayApiKey}>{children}</MoonPayProvider>;
-}
-
-const moonPayChainIds = [ChainId.Ethereum, ChainId.ArbitrumOne];
+const buyPanelChainIds = [ChainId.Ethereum, ChainId.ArbitrumOne];
 
 type BuyPanelStore = {
   selectedChainId: ChainId;
@@ -75,11 +44,10 @@ export const BuyPanelNetworkSelectionContainer = React.memo(
   (props: DialogProps & { isOpen: boolean }) => {
     const { embedMode } = useMode();
     const { selectedChainId, setSelectedChainId } = useBuyPanelStore(
-      (state) => ({
+      useShallow((state) => ({
         selectedChainId: state.selectedChainId,
         setSelectedChainId: state.setSelectedChainId,
-      }),
-      shallow,
+      })),
     );
 
     return (
@@ -92,14 +60,14 @@ export const BuyPanelNetworkSelectionContainer = React.memo(
         actionButtonProps={{ hidden: true }}
         isFooterHidden={true}
         className={twMerge(
-          'h-screen overflow-hidden md:h-[calc(100vh_-_220px)] md:max-h-[900px] md:max-w-[500px]',
+          'h-screen overflow-hidden md:h-[calc(100vh-220px)] md:max-h-[900px] md:max-w-[500px]',
           embedMode && 'md:h-full',
         )}
       >
         <SearchPanel>
           <SearchPanel.MainPage className="flex h-full max-w-[500px] flex-col py-4">
             <NetworksPanel
-              chainIds={moonPayChainIds}
+              chainIds={buyPanelChainIds}
               selectedChainId={selectedChainId}
               close={() => props.onClose(false)}
               onNetworkRowClick={(chain: Chain) => {
@@ -175,7 +143,7 @@ const BalanceWrapper = memo(function BalanceWrapper() {
               height={20}
               src={nativeCurrency.logoUrl}
               alt={nativeCurrency.symbol}
-              className="!ml-2 block"
+              className="ml-2! block"
               fallback={<TokenLogoFallback className="h-4 w-4" />}
             />
             <span>
@@ -196,8 +164,8 @@ const BalanceWrapper = memo(function BalanceWrapper() {
       </p>
 
       {isBalanceLessThan15Usd && (
-        <p className="text-sm p-2 rounded-sm bg-white/10 flex gap-2 items-center justify-center leading-none">
-          <ExclamationCircleIcon className="w-3 h-3" />
+        <p className="flex items-center justify-center gap-2 rounded-sm bg-white/10 p-2 text-sm leading-none">
+          <ExclamationCircleIcon className="h-3 w-3" />
           <span>Low wallet balance</span>
         </p>
       )}
@@ -223,10 +191,6 @@ function OnrampServicePanel() {
   const pathname = usePathname();
   const onrampService = pathname.split('/').pop();
 
-  if (onrampService === 'moonpay' && isMoonPayEnabled) {
-    return <MoonPayPanel />;
-  }
-
   if (
     typeof onrampService !== 'undefined' &&
     (allOnrampServices as string[]).includes(onrampService)
@@ -250,9 +214,7 @@ export function BuyPanel() {
       >
         <BalanceWrapper />
 
-        <OnRampProviders>
-          <OnrampServicePanel />
-        </OnRampProviders>
+        <OnrampServicePanel />
 
         <OnrampDisclaimer />
       </div>

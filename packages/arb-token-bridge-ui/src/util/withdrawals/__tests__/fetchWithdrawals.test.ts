@@ -2,19 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChainId } from '../../../types/ChainId';
 import { getNonce } from '../../AddressUtils';
-import { fetchLatestIndexedBlockNumber } from '../../SubgraphUtils';
+import { fetchLatestIndexedBlockNumber } from '../../IndexerUtils';
 import { isAlchemyChain, isNetwork } from '../../networks';
 import { fetchETHWithdrawalsFromEventLogs } from '../fetchETHWithdrawalsFromEventLogs';
 import { fetchTokenWithdrawalsFromEventLogsSequentially } from '../fetchTokenWithdrawalsFromEventLogsSequentially';
 import { fetchWithdrawals } from '../fetchWithdrawals';
-import { fetchWithdrawalsFromSubgraph } from '../fetchWithdrawalsFromSubgraph';
+import { fetchWithdrawalsFromIndexer } from '../fetchWithdrawalsFromIndexer';
 
-vi.mock('../../SubgraphUtils', () => ({
+vi.mock('../../IndexerUtils', () => ({
   fetchLatestIndexedBlockNumber: vi.fn(),
 }));
 
-vi.mock('../fetchWithdrawalsFromSubgraph', () => ({
-  fetchWithdrawalsFromSubgraph: vi.fn(),
+vi.mock('../fetchWithdrawalsFromIndexer', () => ({
+  fetchWithdrawalsFromIndexer: vi.fn(),
 }));
 
 vi.mock('../fetchETHWithdrawalsFromEventLogs', () => ({
@@ -45,7 +45,7 @@ vi.mock('../../ExponentialBackoffUtils', () => ({
 }));
 
 const fetchLatestIndexedBlockNumberMock = vi.mocked(fetchLatestIndexedBlockNumber);
-const fetchWithdrawalsFromSubgraphMock = vi.mocked(fetchWithdrawalsFromSubgraph);
+const fetchWithdrawalsFromIndexerMock = vi.mocked(fetchWithdrawalsFromIndexer);
 const fetchTokenWithdrawalsFromEventLogsSequentiallyMock = vi.mocked(
   fetchTokenWithdrawalsFromEventLogsSequentially,
 );
@@ -74,7 +74,7 @@ describe.sequential('fetchWithdrawals', () => {
     vi.clearAllMocks();
 
     fetchLatestIndexedBlockNumberMock.mockResolvedValue(0);
-    fetchWithdrawalsFromSubgraphMock.mockResolvedValue([]);
+    fetchWithdrawalsFromIndexerMock.mockResolvedValue([]);
     fetchTokenWithdrawalsFromEventLogsSequentiallyMock.mockResolvedValue([]);
     fetchETHWithdrawalsFromEventLogsMock.mockResolvedValue([]);
     getNonceMock.mockResolvedValue(1);
@@ -91,7 +91,7 @@ describe.sequential('fetchWithdrawals', () => {
       await fetchWithdrawals(baseParams);
 
       // the indexed source (resolved as indexer or subgraph by the API route) is bounded by the indexed head
-      expect(fetchWithdrawalsFromSubgraphMock).toHaveBeenCalledWith(
+      expect(fetchWithdrawalsFromIndexerMock).toHaveBeenCalledWith(
         expect.objectContaining({ fromBlock: FROM_BLOCK, toBlock: LAST_INDEXED_BLOCK }),
       );
       // event logs only cover the not-yet-indexed tail
@@ -106,7 +106,7 @@ describe.sequential('fetchWithdrawals', () => {
 
       await fetchWithdrawals({ ...baseParams, toBlock: 400 });
 
-      expect(fetchWithdrawalsFromSubgraphMock).toHaveBeenCalledWith(
+      expect(fetchWithdrawalsFromIndexerMock).toHaveBeenCalledWith(
         expect.objectContaining({ fromBlock: FROM_BLOCK, toBlock: 400 }),
       );
     });
@@ -118,12 +118,39 @@ describe.sequential('fetchWithdrawals', () => {
       await fetchWithdrawals({ ...baseParams, fromBlock: 600 });
 
       // the boundary is clamped to fromBlock, so the indexed range stays empty...
-      expect(fetchWithdrawalsFromSubgraphMock).toHaveBeenCalledWith(
+      expect(fetchWithdrawalsFromIndexerMock).toHaveBeenCalledWith(
         expect.objectContaining({ fromBlock: 600, toBlock: 600 }),
       );
       // ...and event logs never scan below the requested fromBlock
       expect(fetchTokenWithdrawalsFromEventLogsSequentiallyMock).toHaveBeenCalledWith(
         expect.objectContaining({ fromBlock: 601 }),
+      );
+    });
+
+    it('skips the event-log scan when the indexer has caught up with the head', async () => {
+      fetchLatestIndexedBlockNumberMock.mockResolvedValue(HEAD);
+
+      await fetchWithdrawals(baseParams);
+
+      expect(fetchTokenWithdrawalsFromEventLogsSequentiallyMock).not.toHaveBeenCalled();
+      expect(fetchETHWithdrawalsFromEventLogsMock).not.toHaveBeenCalled();
+    });
+
+    it('skips the event-log scan when the indexer is ahead of the RPC head', async () => {
+      fetchLatestIndexedBlockNumberMock.mockResolvedValue(HEAD + 5);
+
+      await fetchWithdrawals(baseParams);
+
+      expect(fetchTokenWithdrawalsFromEventLogsSequentiallyMock).not.toHaveBeenCalled();
+    });
+
+    it('scans from the indexed block to latest when the indexer lags', async () => {
+      fetchLatestIndexedBlockNumberMock.mockResolvedValue(500);
+
+      await fetchWithdrawals(baseParams);
+
+      expect(fetchTokenWithdrawalsFromEventLogsSequentiallyMock).toHaveBeenCalledWith(
+        expect.objectContaining({ fromBlock: 501, toBlock: 'latest' }),
       );
     });
 
@@ -134,7 +161,7 @@ describe.sequential('fetchWithdrawals', () => {
       await fetchWithdrawals(baseParams);
 
       // the indexed source is asked for an empty range and contributes nothing
-      expect(fetchWithdrawalsFromSubgraphMock).toHaveBeenCalledWith(
+      expect(fetchWithdrawalsFromIndexerMock).toHaveBeenCalledWith(
         expect.objectContaining({ fromBlock: FROM_BLOCK, toBlock: FROM_BLOCK }),
       );
       // event logs cover everything from the original fromBlock
@@ -147,7 +174,7 @@ describe.sequential('fetchWithdrawals', () => {
   describe('merging sources', () => {
     it('merges indexed-source withdrawals with event-log withdrawals and tags each source', async () => {
       fetchLatestIndexedBlockNumberMock.mockResolvedValue(500);
-      fetchWithdrawalsFromSubgraphMock.mockResolvedValue([{ l2TxHash: '0x01' } as never]);
+      fetchWithdrawalsFromIndexerMock.mockResolvedValue([{ l2TxHash: '0x01' } as never]);
       fetchETHWithdrawalsFromEventLogsMock.mockResolvedValue([{ l2TxHash: '0x02' } as never]);
 
       const result = await fetchWithdrawals(baseParams);
@@ -170,7 +197,7 @@ describe.sequential('fetchWithdrawals', () => {
     // which is indistinguishable from an account with few withdrawals
     it('rejects when the indexed fetch fails', async () => {
       fetchLatestIndexedBlockNumberMock.mockResolvedValue(500);
-      fetchWithdrawalsFromSubgraphMock.mockRejectedValue(new Error('indexer down'));
+      fetchWithdrawalsFromIndexerMock.mockRejectedValue(new Error('indexer down'));
 
       await expect(fetchWithdrawals(baseParams)).rejects.toThrow('indexer down');
     });

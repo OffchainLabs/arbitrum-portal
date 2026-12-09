@@ -21,3 +21,8 @@ declare module '*.json' {
   const value: any;
   export default value;
 }
+
+// React's profiling build of react-dom/client, see vitest.profile.setup.ts
+declare module 'react-dom/profiling' {
+  export * from 'react-dom/client';
+}

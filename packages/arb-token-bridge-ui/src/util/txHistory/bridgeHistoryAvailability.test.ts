@@ -7,18 +7,18 @@ async function importFetchersWithIndexedChainsStubbed(indexedChainIds: string) {
   vi.stubEnv('NEXT_PUBLIC_INDEXER_CHILD_CHAIN_IDS', indexedChainIds);
 
   const [deposits, customDestination, withdrawals] = await Promise.all([
-    import('../deposits/fetchDepositsFromSubgraph'),
-    import('../deposits/fetchEthDepositsToCustomDestinationFromSubgraph'),
-    import('../withdrawals/fetchWithdrawalsFromSubgraph'),
+    import('../deposits/fetchDepositsFromIndexer'),
+    import('../deposits/fetchEthDepositsToCustomDestinationFromIndexer'),
+    import('../withdrawals/fetchWithdrawalsFromIndexer'),
   ]);
 
   return [
-    ['fetchDepositsFromSubgraph', deposits.fetchDepositsFromSubgraph],
+    ['fetchDepositsFromIndexer', deposits.fetchDepositsFromIndexer],
     [
-      'fetchEthDepositsToCustomDestinationFromSubgraph',
-      customDestination.fetchEthDepositsToCustomDestinationFromSubgraph,
+      'fetchEthDepositsToCustomDestinationFromIndexer',
+      customDestination.fetchEthDepositsToCustomDestinationFromIndexer,
     ],
-    ['fetchWithdrawalsFromSubgraph', withdrawals.fetchWithdrawalsFromSubgraph],
+    ['fetchWithdrawalsFromIndexer', withdrawals.fetchWithdrawalsFromIndexer],
   ] as const;
 }
 
@@ -40,16 +40,16 @@ describe.sequential('bridge history availability', () => {
     vi.resetModules();
   });
 
-  it('resolves empty without a request when no backend serves the chain', async () => {
+  // Arbitrum One no longer qualifies: it is always served by the indexer.
+  it('resolves empty without a request for ApeChain, with no indexer entry', async () => {
+    const l2ChainId = ChainId.ApeChain;
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const fetchers = await importFetchersWithIndexedChainsStubbed('46630');
 
-    // ApeChain has no indexer entry and no subgraph. Arbitrum One no longer
-    // qualifies: it is always served by the indexer.
     await Promise.all(
       fetchers.map(([name, fetchHistory]) =>
-        expect(fetchHistory(query(ChainId.ApeChain)), name).resolves.toEqual([]),
+        expect(fetchHistory(query(l2ChainId)), name).resolves.toEqual([]),
       ),
     );
 
@@ -58,7 +58,7 @@ describe.sequential('bridge history availability', () => {
 
   it.each([
     ['a chain the indexer serves', 46630],
-    ['Nova, still on a subgraph', ChainId.ArbitrumNova],
+    ['Nova, a default even when unlisted', ChainId.ArbitrumNova],
   ])('requests history for %s', async (_label, l2ChainId) => {
     const fetchMock = vi
       .fn()

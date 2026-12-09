@@ -6,7 +6,8 @@ import { addressesEqual } from '../util/AddressUtils';
 import { CommonAddress } from '../util/CommonAddressUtils';
 import { isTokenArbitrumOneNativeUSDC, isTokenArbitrumSepoliaNativeUSDC } from '../util/TokenUtils';
 import { getNetworksRelationship } from '../util/getNetworksRelationship';
-import { getEcosystemConfig, getNativeTokenAddress } from './ecosystems/getEcosystemConfig';
+import { isLifiOnlyChain } from './ecosystems';
+import { getNativeTokenAddress } from './ecosystems/getEcosystemConfig';
 
 export function resolveTokenAddress({
   token,
@@ -29,8 +30,9 @@ export function resolveTokenAddress({
   const chainRole = chainId === parentChainId ? 'parent' : 'child';
   const chainNativeCurrencyIsCustom = chainId === childChainId && !!childNativeCurrencyAddress;
 
-  // A LiFi-only chain has no child chain address, so a token has a single address
-  if (getEcosystemConfig(chainId).isLifiOnly) {
+  // On a LiFi-only parent chain, the token's parent address is its address on that chain. A LiFi-only
+  // child chain reads `l2Address` like any child chain
+  if (chainRole === 'parent' && isLifiOnlyChain(chainId)) {
     return token?.address ?? getNativeTokenAddress(chainId);
   }
 

@@ -13,7 +13,6 @@ import {
   nativeEthTokenExpectation,
   renderTransferPanel,
   tokenExpectationsByChain,
-  usdtArbitrumOneRowTokenExpectation,
 } from './TransferPanel.integration.helpers';
 
 type DefaultTokenCase = {
@@ -21,12 +20,14 @@ type DefaultTokenCase = {
   destinationChain: RouteTokenCase['destinationChain'];
   sourceToken: TokenExpectation;
   destinationToken: TokenExpectation;
+  /**
+   * Leading rows of the source panel, in order: the native currency, then the tokens the route
+   * pins. LiFi orders the rows below them, and the panel only renders the rows in view, so a LiFi
+   * change can push any other token out of the panel.
+   */
   expectedSourcePanelTokens: TokenPanelExpectations;
+  /** Leading rows of the destination panel, in order. */
   expectedDestinationPanelTokens: TokenPanelExpectations;
-  /** Leading rows of the source panel, for routes that pin tokens. */
-  expectedSourcePanelOrder?: string[];
-  /** Leading rows of the destination panel, for chains that pin tokens. */
-  expectedDestinationPanelOrder?: string[];
 };
 
 // The Ethereum pair falls back to Ethereum's logo; the Robinhood pair uses Robinhood's logo.
@@ -67,12 +68,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: apeTokenExpectation,
     destinationToken: apeTokenExpectation,
     expectedSourcePanelTokens: [nativeApeTokenExpectation],
-    expectedDestinationPanelTokens: [
-      nativeApeTokenExpectation,
-      tokenExpectationsByChain.ApeChain.USDCe,
-      tokenExpectationsByChain.ApeChain.USDT,
-      tokenExpectationsByChain.ApeChain.WETH,
-    ],
+    expectedDestinationPanelTokens: [nativeApeTokenExpectation],
   },
   {
     sourceChain: 'base',
@@ -80,19 +76,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: ethTokenExpectation,
     destinationToken: ethTokenExpectation,
     expectedSourcePanelTokens: [nativeEthTokenExpectation],
-    expectedDestinationPanelTokens: [
-      nativeEthTokenExpectation,
-      tokenExpectationsByChain.ArbitrumOne.USDC,
-      {
-        ...tokenExpectationsByChain.ArbitrumOne.USDT,
-        logoURI: usdtArbitrumOneRowTokenExpectation.logoURI,
-      },
-      {
-        ...tokenExpectationsByChain.ArbitrumOne.WETH,
-        logoURI:
-          'https://static.debank.com/image/era_token/logo_url/0x5aea5775959fbc2557cc8789bc1bf90a239d9a91/61844453e63cf81301f845d7864236f6.png',
-      },
-    ],
+    expectedDestinationPanelTokens: [nativeEthTokenExpectation],
   },
   {
     sourceChain: 'arbitrum-one',
@@ -100,12 +84,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: apeTokenExpectation,
     destinationToken: apeTokenExpectation,
     expectedSourcePanelTokens: [nativeApeTokenExpectation],
-    expectedDestinationPanelTokens: [
-      nativeApeTokenExpectation,
-      tokenExpectationsByChain.ApeChain.USDCe,
-      tokenExpectationsByChain.ApeChain.USDT,
-      tokenExpectationsByChain.ApeChain.WETH,
-    ],
+    expectedDestinationPanelTokens: [nativeApeTokenExpectation],
   },
   {
     sourceChain: 'apechain',
@@ -113,13 +92,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: apeTokenExpectation,
     destinationToken: apeTokenExpectation,
     expectedSourcePanelTokens: [nativeApeTokenExpectation],
-    expectedDestinationPanelTokens: [
-      nativeApeTokenExpectation,
-      tokenExpectationsByChain.ArbitrumOne.USDC,
-      tokenExpectationsByChain.ArbitrumOne.USDT,
-      tokenExpectationsByChain.ArbitrumOne.WETH,
-      nativeEthTokenExpectation,
-    ],
+    expectedDestinationPanelTokens: [nativeApeTokenExpectation],
   },
   {
     sourceChain: 'ethereum',
@@ -127,12 +100,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: apeTokenExpectation,
     destinationToken: apeTokenExpectation,
     expectedSourcePanelTokens: [nativeApeTokenExpectation],
-    expectedDestinationPanelTokens: [
-      nativeApeTokenExpectation,
-      tokenExpectationsByChain.ApeChain.USDCe,
-      tokenExpectationsByChain.ApeChain.USDT,
-      tokenExpectationsByChain.ApeChain.WETH,
-    ],
+    expectedDestinationPanelTokens: [nativeApeTokenExpectation],
   },
   {
     sourceChain: 'apechain',
@@ -140,13 +108,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: apeTokenExpectation,
     destinationToken: apeTokenExpectation,
     expectedSourcePanelTokens: [nativeApeTokenExpectation],
-    expectedDestinationPanelTokens: [
-      nativeApeTokenExpectation,
-      tokenExpectationsByChain.Ethereum.USDC,
-      tokenExpectationsByChain.Ethereum.USDT,
-      tokenExpectationsByChain.Ethereum.WETH,
-      nativeEthTokenExpectation,
-    ],
+    expectedDestinationPanelTokens: [nativeApeTokenExpectation],
   },
   {
     sourceChain: 'ethereum',
@@ -154,14 +116,10 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: ethTokenExpectation,
     destinationToken: ethTokenExpectation,
     expectedSourcePanelTokens: [nativeEthTokenExpectation, tokenExpectationsByChain.Ethereum.USDG],
-    expectedSourcePanelOrder: ['ETH', 'USDG'],
     expectedDestinationPanelTokens: [
       nativeEthTokenExpectation,
-      tokenExpectationsByChain.RobinhoodChain.WETH,
-      tokenExpectationsByChain.RobinhoodChain.USDe,
       tokenExpectationsByChain.RobinhoodChain.USDG,
     ],
-    expectedDestinationPanelOrder: ['ETH', 'USDG'],
   },
   {
     sourceChain: 'arbitrum-one',
@@ -169,14 +127,10 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: ethTokenExpectation,
     destinationToken: ethTokenExpectation,
     expectedSourcePanelTokens: [nativeEthTokenExpectation, arbitrumUsdgTokenExpectation],
-    expectedSourcePanelOrder: ['ETH', 'USDG'],
     expectedDestinationPanelTokens: [
       nativeEthTokenExpectation,
-      tokenExpectationsByChain.RobinhoodChain.WETH,
-      tokenExpectationsByChain.RobinhoodChain.USDe,
       tokenExpectationsByChain.RobinhoodChain.USDG,
     ],
-    expectedDestinationPanelOrder: ['ETH', 'USDG'],
   },
   {
     sourceChain: 'ethereum',
@@ -184,9 +138,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: ethTokenExpectation,
     destinationToken: ethTokenExpectation,
     expectedSourcePanelTokens: [nativeEthTokenExpectation, ethereumUsdgTokenExpectation],
-    expectedSourcePanelOrder: ['ETH', 'USDG'],
     expectedDestinationPanelTokens: [nativeEthTokenExpectation, arbitrumUsdgWithEthereumLogo],
-    expectedDestinationPanelOrder: ['ETH', 'USDG'],
   },
   {
     sourceChain: 'arbitrum-one',
@@ -194,9 +146,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: ethTokenExpectation,
     destinationToken: ethTokenExpectation,
     expectedSourcePanelTokens: [nativeEthTokenExpectation, arbitrumUsdgWithEthereumLogo],
-    expectedSourcePanelOrder: ['ETH', 'USDG'],
     expectedDestinationPanelTokens: [nativeEthTokenExpectation, ethereumUsdgTokenExpectation],
-    expectedDestinationPanelOrder: ['ETH', 'USDG'],
   },
   {
     sourceChain: 'base',
@@ -206,11 +156,8 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     expectedSourcePanelTokens: [nativeEthTokenExpectation],
     expectedDestinationPanelTokens: [
       nativeEthTokenExpectation,
-      tokenExpectationsByChain.RobinhoodChain.WETH,
-      tokenExpectationsByChain.RobinhoodChain.USDe,
       tokenExpectationsByChain.RobinhoodChain.USDG,
     ],
-    expectedDestinationPanelOrder: ['ETH', 'USDG'],
   },
   {
     sourceChain: 'robinhood-chain',
@@ -218,13 +165,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
     sourceToken: ethTokenExpectation,
     destinationToken: ethTokenExpectation,
     expectedSourcePanelTokens: [nativeEthTokenExpectation],
-    expectedDestinationPanelTokens: [
-      nativeEthTokenExpectation,
-      {
-        ...tokenExpectationsByChain.RobinhoodChain.WETH,
-        contract: CommonAddress.Ethereum.WETH,
-      },
-    ],
+    expectedDestinationPanelTokens: [nativeEthTokenExpectation],
   },
   {
     sourceChain: 'robinhood-chain',
@@ -235,16 +176,7 @@ export const defaultTokenCases: DefaultTokenCase[] = [
       nativeEthTokenExpectation,
       tokenExpectationsByChain.RobinhoodChain.USDG,
     ],
-    expectedSourcePanelOrder: ['ETH', 'USDG'],
-    expectedDestinationPanelTokens: [
-      nativeEthTokenExpectation,
-      {
-        ...tokenExpectationsByChain.RobinhoodChain.WETH,
-        contract: CommonAddress.ArbitrumOne.WETH,
-      },
-      arbitrumUsdgTokenExpectation,
-    ],
-    expectedDestinationPanelOrder: ['ETH', 'USDG'],
+    expectedDestinationPanelTokens: [nativeEthTokenExpectation, arbitrumUsdgTokenExpectation],
   },
 ];
 
@@ -264,8 +196,6 @@ export async function assertDefaultTokenCase({
   destinationToken,
   expectedSourcePanelTokens,
   expectedDestinationPanelTokens,
-  expectedSourcePanelOrder,
-  expectedDestinationPanelOrder,
 }: DefaultTokenCase) {
   await renderTransferPanel({
     sourceChain,
@@ -283,14 +213,12 @@ export async function assertDefaultTokenCase({
 
   await expectTokenPanelContent({
     isDestination: false,
-    symbolsToContain: expectedSourcePanelTokens.map(({ symbol }) => symbol),
-    symbolsInOrder: expectedSourcePanelOrder,
+    symbolsInOrder: expectedSourcePanelTokens.map(({ symbol }) => symbol),
     tokenExpectations: expectedSourcePanelTokens,
   });
   await expectTokenPanelContent({
     isDestination: true,
-    symbolsToContain: expectedDestinationPanelTokens.map(({ symbol }) => symbol),
-    symbolsInOrder: expectedDestinationPanelOrder,
+    symbolsInOrder: expectedDestinationPanelTokens.map(({ symbol }) => symbol),
     tokenExpectations: expectedDestinationPanelTokens,
   });
 }

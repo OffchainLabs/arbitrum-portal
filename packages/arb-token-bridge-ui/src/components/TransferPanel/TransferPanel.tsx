@@ -9,7 +9,7 @@ import { useLatest } from 'react-use';
 import { twMerge } from 'tailwind-merge';
 import { BaseError } from 'viem';
 import { useConfig } from 'wagmi';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 import { useShowUsdgDripCardAfterSubmit } from '@/app-components/UsdgDripCard/useUsdgDripCard';
 import { Tooltip } from '@/app/components/common/Tooltip';
@@ -62,6 +62,10 @@ import { getNetworkName, isNetwork } from '../../util/networks';
 import { normalizeTimestamp } from '../../util/normalizeTimestamp';
 import { isOnrampFeatureEnabled } from '../../util/queryParamUtils';
 import { useWalletContext } from '../../wallet/WalletContext';
+import {
+  getEcosystemConfig,
+  getNativeTokenAddress,
+} from '../../wallet/ecosystems/getEcosystemConfig';
 import { getSigners } from '../../wallet/getSigners';
 import { useRefreshTokenBalances } from '../../wallet/hooks/useTokenBalances';
 import { useWallets } from '../../wallet/hooks/useWallets';
@@ -176,24 +180,22 @@ export function TransferPanel() {
   const { addPendingTransaction, updatePendingTransaction } =
     useAddPendingTransactions(walletAddress);
   const { selectedRoute, clearRoute, context } = useRouteStore(
-    (state) => ({
+    useShallow((state) => ({
       selectedRoute: state.selectedRoute,
       clearRoute: state.clearRoute,
       context: getSelectedRouteContext(state),
-    }),
-    shallow,
+    })),
   );
   const {
     addLifiTransactionToCache,
     updateLifiTransactionInCache,
     removeLifiTransactionFromCache,
   } = useLifiMergedTransactionCacheStore(
-    (state) => ({
+    useShallow((state) => ({
       addLifiTransactionToCache: state.addTransaction,
       updateLifiTransactionInCache: state.updateTransaction,
       removeLifiTransactionFromCache: state.removeTransaction,
-    }),
-    shallow,
+    })),
   );
 
   const isTransferAllowed = useLatest(useIsTransferAllowed());
@@ -671,6 +673,7 @@ export function TransferPanel() {
         return;
       }
 
+      const recipient = destinationAddress || destinationWalletAddress;
       const lifiTransferStarter = BridgeTransferStarterFactory.create({
         sourceChainId: networks.sourceChain.id,
         destinationChainId: networks.destinationChain.id,
@@ -694,7 +697,7 @@ export function TransferPanel() {
 
         return {
           txId,
-          asset: selectedToken?.symbol || 'ETH',
+          asset: selectedToken?.symbol || context.fromAmount.token.symbol,
           assetType,
           blockNum: null,
           createdAt: dayjs().valueOf(),
@@ -706,10 +709,10 @@ export function TransferPanel() {
           uniqueId: null,
           value: amount,
           depositStatus: DepositStatus.LIFI_DEFAULT_STATE,
-          destination: destinationAddress ?? walletAddress,
+          destination: recipient,
           sender: walletAddress,
           isLifi: true,
-          tokenAddress: selectedToken?.address || constants.AddressZero,
+          tokenAddress: selectedToken?.address || getNativeTokenAddress(networks.sourceChain.id),
           parentChainId: parentChain.id,
           childChainId: childChain.id,
           sourceChainId: networks.sourceChain.id,
@@ -1313,7 +1316,9 @@ export function TransferPanel() {
       type: isDepositMode ? 'Deposit' : 'Withdrawal',
       selectedRoute,
       tokenSymbol: selectedToken?.symbol,
-      assetType: selectedToken ? 'ERC-20' : 'ETH',
+      assetType: selectedToken
+        ? 'ERC-20'
+        : getEcosystemConfig(networks.sourceChain.id).nativeAssetType,
       accountType: getAnalyticsAccountType(accountType),
       network: childChain.name,
       amount: Number(amount),
@@ -1330,6 +1335,7 @@ export function TransferPanel() {
     accountType,
     selectedToken,
     isCustomDestinationTransfer,
+    networks.sourceChain.id,
     selectedRoute,
   ]);
 
