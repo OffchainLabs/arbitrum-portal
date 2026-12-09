@@ -42,6 +42,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       - name: Install pnpm
         uses: pnpm/action-setup@v5
@@ -63,11 +65,18 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # The PR side is GitHub's merge of the PR into master, so its first parent is the master
+      # commit to compare with. pull_request.base.sha can be older, GitHub doesn't move it when
+      # master moves.
+      - name: Find master's commit
+        id: base
+        run: echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+
       # Master is built in its own directory, and measured with the PR's flow
       - name: Checkout base
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ steps.base.outputs.sha }}
           path: base
 
       - name: Build base
