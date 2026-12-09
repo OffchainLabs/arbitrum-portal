@@ -89,7 +89,7 @@ describe.sequential('FailedLoadsWarning', () => {
   afterEach(cleanup);
 
   it('renders nothing when nothing failed', () => {
-    render(<FailedLoadsWarning failedChainPairs={[]} failedTxs={[]} />);
+    render(<FailedLoadsWarning failedChainPairs={[]} failedTxs={[]} onRetry={vi.fn()} />);
 
     expect(screen.queryByTestId('failed-loads-warning')).toBeNull();
   });
@@ -105,6 +105,7 @@ describe.sequential('FailedLoadsWarning', () => {
           parentChainId: 1,
           childChainId: 42161,
         }))}
+        onRetry={vi.fn()}
       />,
     );
 
@@ -123,6 +124,7 @@ describe.sequential('FailedLoadsWarning', () => {
       <FailedLoadsWarning
         failedChainPairs={[]}
         failedTxs={[{ txChainId: 42161, parentChainId: 1, childChainId: 42161 }]}
+        onRetry={vi.fn()}
       />,
     );
 
@@ -130,5 +132,28 @@ describe.sequential('FailedLoadsWarning', () => {
 
     expect(screen.getByText(/Unknown transaction/)).toBeTruthy();
     expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('retries failed txs, but not failed chain pairs alone', () => {
+    const onRetry = vi.fn();
+    const { rerender } = render(
+      <FailedLoadsWarning
+        failedChainPairs={[{ parentChainId: 1, childChainId: 42170 }]}
+        failedTxs={[]}
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    rerender(
+      <FailedLoadsWarning
+        failedChainPairs={[]}
+        failedTxs={[{ txChainId: 42161, parentChainId: 1, childChainId: 42161 }]}
+        onRetry={onRetry}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 });

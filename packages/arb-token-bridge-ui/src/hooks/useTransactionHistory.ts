@@ -111,10 +111,13 @@ export type UseTransactionHistoryResult = {
   failedTxs: FailedTx[];
   pause: () => void;
   resume: () => void;
+  retryFailedTxs: () => void;
   addPendingTransaction: (tx: MergedTransaction) => void;
   updateTransaction: (tx: MergedTransaction) => void;
   updatePendingTransaction: (tx: MergedTransaction) => Promise<void>;
 };
+
+const hasFailedTxs = (txPage?: { failedTxs: FailedTx[] }) => (txPage?.failedTxs.length ?? 0) > 0;
 
 export type FailedTx = {
   // some withdrawals have no hash to show
@@ -1106,6 +1109,7 @@ function useTransactionHistoryByTxHash(chainFilter: TxHistoryChainFilter) {
     failedTxs: [],
     pause: () => {},
     resume: () => {},
+    retryFailedTxs: () => {},
     addPendingTransaction: () => {},
     updateTransaction: (newTx: MergedTransaction) => {
       void mutate(
@@ -1170,6 +1174,7 @@ export const useTransactionHistory = (
 
   const [fetching, setFetching] = useState(true);
   const retryFailedPagesRef = useRef(false);
+  const [retryRequested, setRetryRequested] = useState(false);
   const [pauseCount, setPauseCount] = useState(0);
 
   const {
@@ -1721,9 +1726,7 @@ export const useTransactionHistory = (
       const newPageNumber = txPages.length - 1;
       void mutateTxPages((pages) => pages, {
         revalidate: (txPage?: TxPage, pageKey?: unknown) =>
-          Array.isArray(pageKey) &&
-          pageKey[2] !== newPageNumber &&
-          (txPage?.failedTxs.length ?? 0) > 0,
+          Array.isArray(pageKey) && pageKey[2] !== newPageNumber && hasFailedTxs(txPage),
       });
       return;
     }
@@ -1795,14 +1798,27 @@ export const useTransactionHistory = (
     }
   }, [error, txPagesError]);
 
+  // a retry running alongside a page fetch gets dropped, so wait for the fetch to finish
+  useEffect(() => {
+    if (!retryRequested || isValidating) {
+      return;
+    }
+    setRetryRequested(false);
+    void mutateTxPages((pages) => pages, { revalidate: hasFailedTxs });
+  }, [retryRequested, isValidating, mutateTxPages]);
+
   function pause() {
     setFetching(false);
   }
 
   function resume() {
     setFetching(true);
-    retryFailedPagesRef.current = !!txPages?.some((txPage) => txPage.failedTxs.length > 0);
+    retryFailedPagesRef.current = !!txPages?.some(hasFailedTxs);
     setPage((prevPage) => prevPage + 1);
+  }
+
+  function retryFailedTxs() {
+    setRetryRequested(true);
   }
 
   if (isTxHashSearch) {
@@ -1819,6 +1835,7 @@ export const useTransactionHistory = (
       completed: true,
       pause,
       resume,
+      retryFailedTxs,
       addPendingTransaction,
       updateTransaction: updateCachedTransaction,
       updatePendingTransaction,
@@ -1834,6 +1851,7 @@ export const useTransactionHistory = (
     failedTxs,
     pause,
     resume,
+    retryFailedTxs,
     addPendingTransaction,
     updateTransaction: updateCachedTransaction,
     updatePendingTransaction,

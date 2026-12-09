@@ -384,7 +384,7 @@ describe.sequential('useTransactionHistory', () => {
     }
   });
 
-  it('fetches the new page once when resuming during an outage', async () => {
+  it('fetches the new page once when resuming during an outage, then retries at the end of the list', async () => {
     depositHistory.deposits = Array.from({ length: 10 }, (_, index) =>
       createDepositTestTransaction(index + 1),
     );
@@ -412,6 +412,15 @@ describe.sequential('useTransactionHistory', () => {
           .forEach((tx) => expect(timesTransformed(tx.txID)).toBe(1));
       });
       expect(result.current.transactions).toHaveLength(3);
+      await waitFor(() => expect(result.current.completed).toBe(true));
+
+      depositHistory.failingTxIds.clear();
+      act(() => result.current.retryFailedTxs());
+
+      await waitFor(() => {
+        expect(result.current.failedTxs).toHaveLength(0);
+        expect(result.current.transactions).toHaveLength(10);
+      });
     } finally {
       depositHistory.deposits = [];
       depositHistory.failingTxIds.clear();

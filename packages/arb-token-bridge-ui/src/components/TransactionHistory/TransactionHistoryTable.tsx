@@ -95,9 +95,11 @@ const MAX_LISTED_FAILED_TXS = 5;
 export const FailedLoadsWarning = ({
   failedChainPairs,
   failedTxs,
+  onRetry,
 }: {
   failedChainPairs: ChainPair[];
   failedTxs: FailedTx[];
+  onRetry: () => void;
 }) => {
   if (failedChainPairs.length === 0 && failedTxs.length === 0) {
     return null;
@@ -111,16 +113,23 @@ export const FailedLoadsWarning = ({
       data-testid="failed-loads-warning"
       className="mb-4 flex w-full flex-col justify-start gap-1 rounded border border-orange-dark bg-orange p-3 text-sm text-orange-dark"
     >
-      <Disclosure.Button className="flex items-center text-left">
-        <div className="flex items-start gap-1">
-          <ExclamationCircleIcon className="mt-[2px] h-3 w-3 shrink-0 stroke-orange-dark" />
-          <p>
-            Some transactions couldn&apos;t be loaded. Refresh the page, or search by transaction
-            hash to find them.
-          </p>
-        </div>
-        <ChevronRightIcon className="ml-auto h-3 w-3 shrink-0 ui-open:rotate-90 ui-open:transform" />
-      </Disclosure.Button>
+      <div className="flex items-center gap-3">
+        <Disclosure.Button className="flex grow items-center text-left">
+          <div className="flex items-start gap-1">
+            <ExclamationCircleIcon className="mt-[2px] h-3 w-3 shrink-0 stroke-orange-dark" />
+            <p>
+              Some transactions couldn&apos;t be loaded. Refresh the page, or search by transaction
+              hash to find them.
+            </p>
+          </div>
+          <ChevronRightIcon className="ml-auto h-3 w-3 shrink-0 ui-open:rotate-90 ui-open:transform" />
+        </Disclosure.Button>
+        {failedTxs.length > 0 && (
+          <button onClick={onRetry} className="arb-hover shrink-0 text-xs font-medium underline">
+            Retry
+          </button>
+        )}
+      </div>
       <Disclosure.Panel className="flex flex-col gap-2 pl-4 text-xs">
         {failedChainPairs.length > 0 && (
           <div className="flex flex-col gap-1">

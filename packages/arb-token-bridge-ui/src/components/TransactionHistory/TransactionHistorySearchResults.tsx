@@ -199,7 +199,11 @@ export function TransactionHistorySearchResults() {
         <TransactionHistoryDisclaimer />
       </div>
 
-      <FailedLoadsWarning failedChainPairs={props.failedChainPairs} failedTxs={props.failedTxs} />
+      <FailedLoadsWarning
+        failedChainPairs={props.failedChainPairs}
+        failedTxs={props.failedTxs}
+        onRetry={props.retryFailedTxs}
+      />
 
       <Tab.Group
         as="div"
