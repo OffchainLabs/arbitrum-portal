@@ -24,10 +24,56 @@ env:
   INDEXER_API_URL_BY_CHAIN: ${{ secrets.INDEXER_API_URL_BY_CHAIN }}
 
 jobs:
+  # Each build fetches the portal data and the token lists in `prebuild`. With 10 runners building
+  # twice, that is hundreds of requests within seconds, and the servers sometimes reset one of
+  # them, which fails the runner. This job fetches the files once and the runners reuse them
+  fetch-data:
+    name: Fetch prebuild data
+    if: github.base_ref == 'master'
+    runs-on: ubuntu-latest
+    # The job takes about a minute. `generateDenylist` has no request timeout, so without a limit a
+    # stalled token list would hold every runner and the report for GitHub's default of 6 hours
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install node_modules
+        uses: OffchainLabs/actions/node-modules/install@main
+        with:
+          install-command: pnpm install --frozen-lockfile
+          cache-key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+          save: false
+
+      - name: Fetch data
+        run: pnpm --filter portal fetch:data && pnpm --filter arb-token-bridge-ui generateDenylist
+
+      - name: Upload data
+        uses: actions/upload-artifact@v7
+        with:
+          # Not `lighthouse-*`, which the report job downloads as reports
+          name: prebuild-data
+          path: packages/app/public/__auto-generated-*.json
+          if-no-files-found: error
+          # Only this run's runners read the files, also when someone reruns failed runners a few
+          # days later. 7 days leaves time for that without keeping them for the default retention
+          retention-days: 7
+
   # Runners differ in speed by up to 2 times, so each runner measures both master and the PR, and
   # the report compares the two runs of each runner
   lighthouse:
     name: Run Lighthouse (${{ matrix.run }})
+    needs: fetch-data
     # Inner stack layers target the layer below them, not master, so skip Lighthouse there
     if: github.base_ref == 'master'
     runs-on: ubuntu-4
@@ -41,15 +87,15 @@ jobs:
         run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node 22
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           package-manager-cache: false
@@ -62,8 +108,16 @@ jobs:
           restore-keys: ${{ runner.os }}-pnpm-
           save: ${{ github.ref == 'refs/heads/master' }}
 
+      - name: Download prebuild data
+        uses: actions/download-artifact@v8
+        with:
+          name: prebuild-data
+          path: packages/app/public
+
       - name: Build
         run: pnpm build
+        env:
+          REUSE_PREBUILD_DATA: 'true'
 
       # The PR side is GitHub's merge of the PR into master, so its first parent is the master
       # commit to compare with. pull_request.base.sha can be older, GitHub doesn't move it when
@@ -74,7 +128,7 @@ jobs:
 
       # Master is built in its own directory, and measured with the PR's flow
       - name: Checkout base
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.base.outputs.sha }}
           path: base
@@ -133,7 +187,7 @@ jobs:
           done
 
       - name: Upload Lighthouse reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lighthouse-${{ matrix.run }}
           path: lighthouse-reports
@@ -151,17 +205,17 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Download Lighthouse reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: lighthouse-*
           path: lighthouse-reports
           merge-multiple: true
 
       - name: Report results
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const { default: report } = await import(`${process.env.GITHUB_WORKSPACE}/.github/lighthouse/report.js`)
