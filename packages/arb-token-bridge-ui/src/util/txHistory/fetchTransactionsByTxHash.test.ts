@@ -3,7 +3,7 @@ import { L2ArbitrumGateway__factory } from '@arbitrum/sdk/dist/lib/abi/factories
 import { Log, TransactionReceipt } from '@ethersproject/providers';
 import bs58 from 'bs58';
 import { BigNumber } from 'ethers';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getProviderForChainId } from '@/token-bridge-sdk/utils';
 
@@ -265,6 +265,10 @@ describe.sequential('fetchTransactionsByTxHash', () => {
     emptyApiMocks();
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('resolves a withdrawal from the child chain receipt and skips the API lookups', async () => {
     mockProviders({
       [CHILD_CHAIN_ID]: makeReceipt([
@@ -345,6 +349,35 @@ describe.sequential('fetchTransactionsByTxHash', () => {
         txHash: TX_HASH,
         chainPairs: CHAIN_PAIRS,
         probeChainIds: PROBE_CHAIN_IDS,
+        isTestnetMode: false,
+      }),
+    ).rejects.toThrow('Some chains could not be checked');
+  });
+
+  it('returns an empty list when only a chain whose flag is off could not be checked', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FEATURE_FLAG_ELYSIUM_ENABLED', 'false');
+    mockProviders({ [ChainId.Elysium]: new Error('rate limited') });
+
+    const transfers = await fetchTransactionsByTxHash({
+      txHash: TX_HASH,
+      chainPairs: CHAIN_PAIRS,
+      probeChainIds: [...PROBE_CHAIN_IDS, ChainId.Elysium],
+      isTestnetMode: false,
+    });
+
+    expect(getProviderForChainId).toHaveBeenCalledWith(ChainId.Elysium);
+    expect(transfers).toEqual([]);
+  });
+
+  it('throws when nothing is found and an enabled LiFi-only chain could not be checked', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FEATURE_FLAG_ELYSIUM_ENABLED', 'true');
+    mockProviders({ [ChainId.Elysium]: new Error('rate limited') });
+
+    await expect(
+      fetchTransactionsByTxHash({
+        txHash: TX_HASH,
+        chainPairs: CHAIN_PAIRS,
+        probeChainIds: [...PROBE_CHAIN_IDS, ChainId.Elysium],
         isTestnetMode: false,
       }),
     ).rejects.toThrow('Some chains could not be checked');
