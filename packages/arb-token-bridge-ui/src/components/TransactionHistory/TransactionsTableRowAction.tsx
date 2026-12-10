@@ -20,10 +20,10 @@ import { formatAmount } from '../../util/NumberUtils';
 import { sanitizeTokenSymbol } from '../../util/TokenUtils';
 import { formatTransactionError, isUserRejectedError } from '../../util/isUserRejectedError';
 import { getNetworkName } from '../../util/networks';
-import { useWalletContext } from '../../wallet/WalletContext';
 import { getSigners } from '../../wallet/getSigners';
 import { findWalletEcosystem } from '../../wallet/getWalletEcosystem';
 import { useWalletModal } from '../../wallet/hooks/useWalletModal';
+import { useWalletForEcosystem } from '../../wallet/hooks/useWallets';
 import type { WalletEcosystem } from '../../wallet/types';
 import { Button } from '../common/Button';
 import { DialogWrapper, useDialog2 } from '../common/Dialog2';
@@ -65,8 +65,10 @@ export function TransactionsTableRowAction({
 }) {
   // LiFi routes are resumed by the sender's wallet; claims and redeems are EVM actions.
   // Rows for chains the bridge doesn't know fall back to EVM, so they still render.
-  const sourceWallet = useWalletContext(findWalletEcosystem(tx.sourceChainId) ?? 'evm');
-  const destinationWallet = useWalletContext(findWalletEcosystem(tx.destinationChainId) ?? 'evm');
+  const sourceWallet = useWalletForEcosystem(findWalletEcosystem(tx.sourceChainId) ?? 'evm');
+  const destinationWallet = useWalletForEcosystem(
+    findWalletEcosystem(tx.destinationChainId) ?? 'evm',
+  );
   const {
     account: { address: connectedAddress, chainId },
     isConnected,

@@ -9,8 +9,8 @@ import { mainnet } from 'wagmi/chains';
 
 import { ChainId } from '../types/ChainId';
 import { appKit } from '../util/wagmi/setup';
-import { useWalletContext } from './WalletContext';
 import { WalletProvider } from './WalletProvider';
+import { useWalletForEcosystem } from './hooks/useWallets';
 
 vi.mock('@reown/appkit/react', () => ({
   useAppKitAccount: vi.fn(),
@@ -70,7 +70,7 @@ describe.sequential('WalletProvider', () => {
   });
 
   it('maps the EVM account with the wagmi chain ID and walletInfo', () => {
-    const { result } = renderHook(() => useWalletContext('evm'), { wrapper: Wrapper });
+    const { result } = renderHook(() => useWalletForEcosystem('evm'), { wrapper: Wrapper });
     expect(result.current.account).toEqual({
       ecosystem: 'evm',
       address,
@@ -87,7 +87,7 @@ describe.sequential('WalletProvider', () => {
   it('flags Trust Wallet for the network signing warning on EVM only', () => {
     vi.mocked(useWalletInfo).mockReturnValue({ walletInfo: { name: 'Trust Wallet', icon: '' } });
     const { result } = renderHook(
-      () => ({ evm: useWalletContext('evm'), solana: useWalletContext('solana') }),
+      () => ({ evm: useWalletForEcosystem('evm'), solana: useWalletForEcosystem('solana') }),
       { wrapper: Wrapper },
     );
     expect(result.current.evm.needsNetworkSigningWarning).toBe(true);
@@ -97,7 +97,7 @@ describe.sequential('WalletProvider', () => {
   it('exposes signers that read the connected wallets when called', () => {
     const publicKey = new PublicKey('So11111111111111111111111111111111111111112');
     const { result } = renderHook(
-      () => ({ evm: useWalletContext('evm'), solana: useWalletContext('solana') }),
+      () => ({ evm: useWalletForEcosystem('evm'), solana: useWalletForEcosystem('solana') }),
       { wrapper: Wrapper },
     );
 
@@ -109,7 +109,7 @@ describe.sequential('WalletProvider', () => {
   });
 
   it('reacts to the EVM account chain changing', () => {
-    const { result, rerender } = renderHook(() => useWalletContext('evm'), {
+    const { result, rerender } = renderHook(() => useWalletForEcosystem('evm'), {
       wrapper: Wrapper,
     });
     useAccountMock.mockReturnValue({ chain: { id: 1 } });
@@ -119,7 +119,7 @@ describe.sequential('WalletProvider', () => {
 
   it('leaves the chain ID unset when the wallet is on a chain outside the wagmi config', () => {
     useAccountMock.mockReturnValue({ chain: undefined });
-    const { result } = renderHook(() => useWalletContext('evm'), { wrapper: Wrapper });
+    const { result } = renderHook(() => useWalletForEcosystem('evm'), { wrapper: Wrapper });
     expect(result.current.account.chainId).toBeUndefined();
   });
 
@@ -131,12 +131,12 @@ describe.sequential('WalletProvider', () => {
       status: 'connected',
       allAccounts: [],
     });
-    const { result } = renderHook(() => useWalletContext('evm'), { wrapper: Wrapper });
+    const { result } = renderHook(() => useWalletForEcosystem('evm'), { wrapper: Wrapper });
     expect(result.current.account.address).toBeUndefined();
   });
 
   it('updates the handle when the account disconnects', () => {
-    const { result, rerender } = renderHook(() => useWalletContext('evm'), {
+    const { result, rerender } = renderHook(() => useWalletForEcosystem('evm'), {
       wrapper: Wrapper,
     });
     vi.mocked(useAppKitAccount).mockReturnValue({ ...disconnectedAccount, status: undefined });
@@ -155,19 +155,19 @@ describe.sequential('WalletProvider', () => {
 
   it.each(['connecting', 'reconnecting'] as const)('preserves %s status', (status) => {
     vi.mocked(useAppKitAccount).mockReturnValue({ ...disconnectedAccount, status });
-    const { result } = renderHook(() => useWalletContext('evm'), { wrapper: Wrapper });
+    const { result } = renderHook(() => useWalletForEcosystem('evm'), { wrapper: Wrapper });
     expect(result.current.account.status).toBe(status);
   });
 
   it('disconnects only the EVM namespace', async () => {
-    const { result } = renderHook(() => useWalletContext('evm'), { wrapper: Wrapper });
+    const { result } = renderHook(() => useWalletForEcosystem('evm'), { wrapper: Wrapper });
     await result.current.disconnect();
     expect(disconnect).toHaveBeenCalledExactlyOnceWith({ namespace: 'eip155' });
   });
 
   it('does not disconnect an absent EVM session', async () => {
     vi.mocked(useAppKitAccount).mockReturnValue(disconnectedAccount);
-    const { result } = renderHook(() => useWalletContext('evm'), { wrapper: Wrapper });
+    const { result } = renderHook(() => useWalletForEcosystem('evm'), { wrapper: Wrapper });
     await result.current.disconnect();
     expect(disconnect).not.toHaveBeenCalled();
   });
@@ -175,7 +175,7 @@ describe.sequential('WalletProvider', () => {
   it('propagates disconnect errors', async () => {
     const error = new Error('Disconnect failed');
     disconnect.mockRejectedValueOnce(error);
-    const { result } = renderHook(() => useWalletContext('evm'), { wrapper: Wrapper });
+    const { result } = renderHook(() => useWalletForEcosystem('evm'), { wrapper: Wrapper });
     await expect(result.current.disconnect()).rejects.toBe(error);
   });
 
@@ -188,7 +188,7 @@ describe.sequential('WalletProvider', () => {
         ? disconnectedAccount
         : { address, isConnected: true, status: 'connected', allAccounts: [], caipAddress },
     );
-    const { result } = renderHook(() => useWalletContext('solana'), { wrapper: Wrapper });
+    const { result } = renderHook(() => useWalletForEcosystem('solana'), { wrapper: Wrapper });
     expect(result.current.account).toEqual({
       ecosystem: 'solana',
       address: undefined,
@@ -206,8 +206,8 @@ describe.sequential('WalletProvider', () => {
 describe.sequential('WalletProvider with Solana', () => {
   const sessions = { evm: true, solana: true };
   const useBothWallets = () => ({
-    evm: useWalletContext('evm'),
-    solana: useWalletContext('solana'),
+    evm: useWalletForEcosystem('evm'),
+    solana: useWalletForEcosystem('solana'),
   });
   beforeEach(() => {
     sessions.evm = true;

@@ -14,7 +14,7 @@ import { useSelectedToken } from '../../hooks/useSelectedToken';
 import { shortenAddress } from '../../util/CommonUtils';
 import { formatAmount, formatUSD } from '../../util/NumberUtils';
 import { getExplorerUrl, isNetwork } from '../../util/networks';
-import { useWalletContext } from '../../wallet/WalletContext';
+import { useWalletForEcosystem } from '../../wallet/hooks/useWallets';
 import { Checkbox } from '../common/Checkbox';
 import { Dialog, UseDialogProps } from '../common/Dialog';
 import { ExternalLink } from '../common/ExternalLink';
@@ -40,7 +40,7 @@ export function CustomFeeTokenApprovalDialog(props: CustomFeeTokenApprovalDialog
 
   const isBatchTransfer = isBatchTransferSupported && Number(amount2) > 0;
 
-  const { signer: evmSigner } = useWalletContext('evm');
+  const { signer: evmSigner } = useWalletForEcosystem('evm');
   const l1GasPrice = useGasPrice({ chainId: parentChain.id });
 
   const [checked, setChecked] = useState(false);

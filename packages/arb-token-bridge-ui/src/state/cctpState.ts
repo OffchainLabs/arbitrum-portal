@@ -26,7 +26,7 @@ import { captureSentryErrorWithExtraData } from '../util/SentryUtils';
 import { fetchCCTPDeposits, fetchCCTPWithdrawals } from '../util/cctp/fetchCCTP';
 import { getL1BlockTime, getNetworkName, isNetwork } from '../util/networks';
 import { normalizeTimestamp } from '../util/normalizeTimestamp';
-import { useWalletContext } from '../wallet/WalletContext';
+import { useWalletForEcosystem } from '../wallet/hooks/useWallets';
 import { DepositStatus, MergedTransaction, WithdrawalStatus } from './app/state';
 
 // see https://developers.circle.com/stablecoin/docs/cctp-technical-reference#block-confirmations-for-attestations
@@ -546,7 +546,7 @@ export function useClaimCctp(tx: MergedTransaction) {
   const { accountType } = useAccountType();
   const wagmiConfig = useConfig();
 
-  const { signer: evmSigner } = useWalletContext('evm');
+  const { signer: evmSigner } = useWalletForEcosystem('evm');
 
   const claim = useCallback(async () => {
     if (!tx.cctpData?.attestationHash || !tx.cctpData.messageBytes) {

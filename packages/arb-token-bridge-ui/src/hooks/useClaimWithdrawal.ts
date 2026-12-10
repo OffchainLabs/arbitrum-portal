@@ -15,7 +15,7 @@ import { MergedTransaction, WithdrawalStatus } from '../state/app/state';
 import { captureSentryErrorWithExtraData } from '../util/SentryUtils';
 import { fetchErc20Data } from '../util/TokenUtils';
 import { formatTransactionError, isUserRejectedError } from '../util/isUserRejectedError';
-import { useWalletContext } from '../wallet/WalletContext';
+import { useWalletForEcosystem } from '../wallet/hooks/useWallets';
 import { AssetType, L2ToL1EventResultPlus } from './arbTokenBridge.types';
 import { getUniqueIdOrHashFromEvent } from './useArbTokenBridge';
 import { useTransactionHistory } from './useTransactionHistory';
@@ -31,7 +31,7 @@ export function useClaimWithdrawal(tx: MergedTransaction): UseClaimWithdrawalRes
   } = useAppState();
   const { address } = useAccount();
   const sanitizedAddress = useTransactionHistoryAddressStore((state) => state.sanitizedAddress);
-  const { signer: evmSigner } = useWalletContext('evm');
+  const { signer: evmSigner } = useWalletForEcosystem('evm');
   const { updatePendingTransaction } = useTransactionHistory(sanitizedAddress ?? address);
   const [isClaiming, setIsClaiming] = useState(false);
 

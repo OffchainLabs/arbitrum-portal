@@ -3,8 +3,8 @@ import { useMemo } from 'react';
 import { useAccountType } from '../../hooks/useAccountType';
 import { ChainId } from '../../types/ChainId';
 import { CommonAddress } from '../../util/CommonAddressUtils';
-import { useWalletContext } from '../../wallet/WalletContext';
 import { useTokenBalances } from '../../wallet/hooks/useTokenBalances';
+import { useWalletForEcosystem } from '../../wallet/hooks/useWallets';
 import { ExternalLink } from '../common/ExternalLink';
 
 export const highlightTransactionHistoryDisclaimer = () => {
@@ -22,7 +22,7 @@ export const highlightTransactionHistoryDisclaimer = () => {
 export function TransactionHistoryDisclaimer() {
   const {
     account: { address: walletAddress },
-  } = useWalletContext('evm');
+  } = useWalletForEcosystem('evm');
   const { accountType } = useAccountType(walletAddress ?? '');
 
   const { data: mainnetBalances } = useTokenBalances({

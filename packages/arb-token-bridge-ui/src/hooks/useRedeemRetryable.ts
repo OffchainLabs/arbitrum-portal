@@ -11,7 +11,7 @@ import { trackEvent } from '../util/AnalyticsUtils';
 import { getRetryableTicket } from '../util/RetryableUtils';
 import { isUserRejectedError } from '../util/isUserRejectedError';
 import { getNetworkName } from '../util/networks';
-import { useWalletContext } from '../wallet/WalletContext';
+import { useWalletForEcosystem } from '../wallet/hooks/useWallets';
 import { useTransactionHistory } from './useTransactionHistory';
 
 export type UseRedeemRetryableResult = {
@@ -23,7 +23,7 @@ export function useRedeemRetryable(
   tx: MergedTransaction,
   address: Address | undefined,
 ): UseRedeemRetryableResult {
-  const { signer: evmSigner } = useWalletContext('evm');
+  const { signer: evmSigner } = useWalletForEcosystem('evm');
   const { updatePendingTransaction } = useTransactionHistory(address);
 
   const destinationNetworkName = getNetworkName(tx.destinationChainId);

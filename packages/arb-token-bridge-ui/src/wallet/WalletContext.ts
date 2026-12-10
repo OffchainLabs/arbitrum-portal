@@ -1,7 +1,7 @@
-import { createContext, useContext } from 'react';
+import { createContext } from 'react';
 
 import { createSolanaSigner } from './solana/signer';
-import type { WalletContextValue, WalletEcosystem } from './types';
+import type { WalletContextValue } from './types';
 
 export const defaultWalletContextValue: WalletContextValue = {
   evm: {
@@ -29,9 +29,3 @@ export const defaultWalletContextValue: WalletContextValue = {
 };
 
 export const WalletContext = createContext<WalletContextValue>(defaultWalletContextValue);
-
-export function useWalletContext<Ecosystem extends WalletEcosystem>(
-  ecosystem: Ecosystem,
-): WalletContextValue[Ecosystem] {
-  return useContext(WalletContext)[ecosystem];
-}

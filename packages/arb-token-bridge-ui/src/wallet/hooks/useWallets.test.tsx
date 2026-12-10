@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createWalletTestWrapper } from '../../test-utils/wallet-test-wrapper';
 import type { SolanaAddress } from '../../util/AddressUtils';
-import { defaultWalletContextValue, useWalletContext } from '../WalletContext';
+import { defaultWalletContextValue } from '../WalletContext';
 import type { EvmWalletHandle, SolanaWalletHandle } from '../types';
-import { useWalletForChain, useWallets } from './useWallets';
+import { useWalletForChain, useWallets, useWalletForEcosystem } from './useWallets';
 
 const evm: EvmWalletHandle = {
   ecosystem: 'evm',
@@ -53,7 +53,7 @@ describe('useWallets', () => {
   });
   it('allows each ecosystem to be injected through the combined context', () => {
     const { result } = renderHook(
-      () => ({ evm: useWalletContext('evm'), solana: useWalletContext('solana') }),
+      () => ({ evm: useWalletForEcosystem('evm'), solana: useWalletForEcosystem('solana') }),
       {
         wrapper: createWalletTestWrapper({
           wallets: { evm, solana },

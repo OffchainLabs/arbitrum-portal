@@ -37,7 +37,7 @@ import { formatAmount } from '../util/NumberUtils';
 import { isUserRejectedError } from '../util/isUserRejectedError';
 import { getNetworkName, getSupportedChainIds, isNetwork } from '../util/networks';
 import { getInboxAddressFromOrbitChainId } from '../util/orbitChainsList';
-import { useWalletContext } from '../wallet/WalletContext';
+import { useWalletForEcosystem } from '../wallet/hooks/useWallets';
 import { TokenLogoFallback } from './TransferPanel/TokenInfo';
 import { Button } from './common/Button';
 import { Dialog, UseDialogProps } from './common/Dialog';
@@ -361,7 +361,7 @@ const ActionColumn: TableCellRenderer = ({ rowData }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [destinationAddress, setDestinationAddress] = useState<string | undefined>(undefined);
   const { handleError } = useError();
-  const { signer: evmSigner } = useWalletContext('evm');
+  const { signer: evmSigner } = useWalletForEcosystem('evm');
   const childChainProvider = getProviderForChainId(chainId);
   const [{ sourceChain }] = useNetworks();
   const { isTestnet } = isNetwork(sourceChain.id);
