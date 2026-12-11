@@ -24,8 +24,6 @@ export const ORBIT_QUICKSTART_LINK = 'https://docs.arbitrum.io/launch-orbit-chai
 
 export const RETRYABLE_TICKET_DOCS_LINK = `${DOCS_DOMAIN}/how-arbitrum-works/deep-dives/l1-to-l2-messaging`;
 
-export const CCTP_DOCUMENTATION = 'https://www.circle.com/en/cross-chain-transfer-protocol';
-
 export const MULTICALL_TESTNET_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11';
 
 export const ETHER_TOKEN_LOGO = '/images/EthereumLogoRound.svg';

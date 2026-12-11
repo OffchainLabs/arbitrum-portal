@@ -2,13 +2,13 @@ import { create } from 'zustand';
 
 import { LifiCrosschainTransfersRoute } from '@/bridge/app/api/crosschain-transfers/lifi';
 
-export type EligibleRouteType = 'arbitrum' | 'oftV2' | 'cctp' | 'lifi';
+export type EligibleRouteType = 'arbitrum' | 'oftV2' | 'lifi';
 
 export type RouteType = EligibleRouteType | 'lifi-fastest' | 'lifi-cheapest'; // If fastest and cheapest quotes are the same
 
 export type RouteData =
   | {
-      type: 'cctp' | 'arbitrum' | 'oftV2';
+      type: 'arbitrum' | 'oftV2';
       amountReceived: string;
     }
   | {
