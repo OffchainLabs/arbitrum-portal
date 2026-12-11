@@ -1,10 +1,12 @@
 import useSWRImmutable from 'swr/immutable';
 
+import { isBlocked } from '../../../hooks/useAccountIsBlocked';
 import { useAccountType } from '../../../hooks/useAccountType';
 import { useArbQueryParams } from '../../../hooks/useArbQueryParams';
 import { useNetworks } from '../../../hooks/useNetworks';
 import { requiresRecipientAddress } from '../../../services/destinationAddress';
-import { addressIsDenylisted } from '../../../util/AddressUtils';
+import { Address, addressIsDenylisted } from '../../../util/AddressUtils';
+import { trackEvent } from '../../../util/AnalyticsUtils';
 import { ecosystems } from '../../../wallet/ecosystems';
 import { getWalletEcosystem } from '../../../wallet/getWalletEcosystem';
 import { useWallets } from '../../../wallet/hooks/useWallets';
@@ -34,9 +36,18 @@ export async function getDestinationAddressError({
   if (!addressAdapter.isValid(destinationAddress)) {
     return DestinationAddressErrors.INVALID_ADDRESS;
   }
-  const parsedDestinationAddress = addressAdapter.normalize(destinationAddress);
-  if (await addressIsDenylisted(parsedDestinationAddress)) {
+  // The adapter validated it above
+  const parsedDestinationAddress = addressAdapter.normalize(destinationAddress) as Address;
+  const [isDenylisted, isFlagged] = await Promise.all([
+    addressIsDenylisted(parsedDestinationAddress),
+    isBlocked(parsedDestinationAddress, destinationEcosystem),
+  ]);
+  if (isDenylisted) {
     return DestinationAddressErrors.DENYLISTED_ADDRESS;
+  }
+  if (isFlagged) {
+    trackEvent('Destination Address Block', { address: parsedDestinationAddress });
+    return DestinationAddressErrors.BLOCKED_ADDRESS;
   }
 
   // no error
