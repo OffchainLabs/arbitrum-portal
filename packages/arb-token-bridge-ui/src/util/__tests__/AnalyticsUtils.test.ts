@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ChainId } from '../../types/ChainId';
 import { SOLANA_NATIVE_TOKEN_ADDRESS } from '../../wallet/ecosystems/solana';
-import { getLifiAssetType } from '../AnalyticsUtils';
+import { getLifiAssetType, getNativeAssetType } from '../AnalyticsUtils';
 import { CommonAddress } from '../CommonAddressUtils';
 
 describe('getLifiAssetType', () => {
@@ -34,13 +34,33 @@ describe('getLifiAssetType', () => {
     ).toBe('SOL');
   });
 
-  it('classifies zero-address ApeChain transfers as ERC20', () => {
+  it.each([
+    [ChainId.Ethereum, 'ETH'],
+    [ChainId.ArbitrumOne, 'ETH'],
+    [ChainId.Solana, 'SOL'],
+    [ChainId.Elysium, 'HYPE'],
+    [ChainId.ApeChain, 'custom'],
+    [ChainId.RobinhoodChain, 'ETH'],
+  ])('reports the native currency of chain %s as %s', (chainId, assetType) => {
+    expect(getNativeAssetType(chainId)).toBe(assetType);
+  });
+
+  it('classifies native HYPE transfers on Elysium as HYPE', () => {
+    expect(
+      getLifiAssetType({
+        tokenAddress: constants.AddressZero,
+        chainId: ChainId.Elysium,
+      }),
+    ).toBe('HYPE');
+  });
+
+  it('classifies native APE transfers on ApeChain as custom', () => {
     expect(
       getLifiAssetType({
         tokenAddress: constants.AddressZero,
         chainId: ChainId.ApeChain,
       }),
-    ).toBe('ERC20');
+    ).toBe('custom');
   });
 
   it('classifies ApeChain custom native token addresses as ERC20', () => {
