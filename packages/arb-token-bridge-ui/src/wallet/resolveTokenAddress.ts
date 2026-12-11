@@ -6,7 +6,7 @@ import { addressesEqual } from '../util/AddressUtils';
 import { CommonAddress } from '../util/CommonAddressUtils';
 import { isTokenArbitrumOneNativeUSDC, isTokenArbitrumSepoliaNativeUSDC } from '../util/TokenUtils';
 import { getNetworksRelationship } from '../util/getNetworksRelationship';
-import { isLifiOnlyChain } from './ecosystems';
+import { isLifiOnlyChain, isLifiOnlyTransfer } from './ecosystems';
 import { getNativeTokenAddress } from './ecosystems/getEcosystemConfig';
 
 export function resolveTokenAddress({
@@ -36,8 +36,11 @@ export function resolveTokenAddress({
     return token?.address ?? getNativeTokenAddress(chainId);
   }
 
+  // Each side of a LiFi-only pair keeps its own native currency, so a parent chain such as ApeChain
+  // reads its zero address, not the child currency's parent address
+  const isLifiOnlyPair = isLifiOnlyTransfer(sourceChainId, destinationChainId);
   if (!token) {
-    return chainRole === 'parent' && childNativeCurrencyAddress
+    return chainRole === 'parent' && childNativeCurrencyAddress && !isLifiOnlyPair
       ? childNativeCurrencyAddress
       : getNativeTokenAddress(chainId);
   }
