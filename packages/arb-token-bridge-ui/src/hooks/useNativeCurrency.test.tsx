@@ -244,6 +244,31 @@ describe.sequential('transfer native currency', () => {
     },
   );
 
+  // The destination box prices the received native currency with these price addresses
+  it.each([
+    [ChainId.ArbitrumOne, 'ETH', undefined, 2000],
+    [ChainId.RobinhoodChain, 'ETH', undefined, 2000],
+    [ChainId.ApeChain, 'APE', CommonAddress.ArbitrumOne.APE.toLowerCase(), 0.5],
+  ])(
+    'prices the native currency received from Solana on %s',
+    async (destination, symbol, priceAddress, expectedPrice) => {
+      const wrapper = createWalletTestWrapper({
+        query: { sourceChain: ChainId.Solana, destinationChain: destination },
+      });
+      const { result } = renderHook(() => useNativeCurrencyForTransfer({ isDestination: true }), {
+        wrapper,
+      });
+      await waitFor(() => expect(result.current.symbol).toBe(symbol));
+      await waitFor(() => expect(result.current.priceAddress).toBe(priceAddress));
+      const tokensFromLists = {
+        [CommonAddress.ArbitrumOne.APE.toLowerCase()]: { priceUSD: 0.5 },
+      } as unknown as Parameters<typeof getNativeCurrencyPrice>[0]['tokensFromLists'];
+      expect(getNativeCurrencyPrice({ ...result.current, tokensFromLists, ethPrice: 2000 })).toBe(
+        expectedPrice,
+      );
+    },
+  );
+
   // LiFi lists each EVM chain's native token at the zero address, so it is APE on ApeChain
   it.each([
     [ChainId.ArbitrumOne, 'ETH'],
