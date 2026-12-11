@@ -54,13 +54,13 @@ describe('getLifiAssetType', () => {
     ).toBe('HYPE');
   });
 
-  it('classifies zero-address ApeChain transfers as ERC20', () => {
+  it('classifies native APE transfers on ApeChain as custom', () => {
     expect(
       getLifiAssetType({
         tokenAddress: constants.AddressZero,
         chainId: ChainId.ApeChain,
       }),
-    ).toBe('ERC20');
+    ).toBe('custom');
   });
 
   it('classifies ApeChain custom native token addresses as ERC20', () => {

@@ -221,11 +221,6 @@ export function getLifiAssetType({
   tokenAddress: string | undefined;
   chainId: number;
 }): LifiAssetType {
-  // ApeChain uses APE token (ERC20) for native token
-  if (chainId === ChainId.ApeChain) {
-    return 'ERC20';
-  }
-
   if (!addressesEqual(tokenAddress, getNativeTokenAddress(chainId))) {
     return 'ERC20';
   }
