@@ -39,6 +39,8 @@ describe('getLifiAssetType', () => {
     [ChainId.ArbitrumOne, 'ETH'],
     [ChainId.Solana, 'SOL'],
     [ChainId.Elysium, 'HYPE'],
+    [ChainId.ApeChain, 'custom'],
+    [ChainId.RobinhoodChain, 'ETH'],
   ])('reports the native currency of chain %s as %s', (chainId, assetType) => {
     expect(getNativeAssetType(chainId)).toBe(assetType);
   });

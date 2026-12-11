@@ -2,18 +2,20 @@ import posthog from 'posthog-js';
 
 import { RouteType } from '../components/TransferPanel/hooks/useRouteStore';
 import { ChainId } from '../types/ChainId';
-import { getLifiOnlyChains } from '../wallet/ecosystems';
-import { getEcosystemConfig, getNativeTokenAddress } from '../wallet/ecosystems/getEcosystemConfig';
+import { getNativeTokenAddress } from '../wallet/ecosystems/getEcosystemConfig';
 import type { WalletEcosystem } from '../wallet/types';
 import type { AccountType as WalletAccountType } from './AccountUtils';
 import { addressesEqual } from './AddressUtils';
 import { isProductionEnvironment } from './CommonUtils';
+import { getBridgeUiConfigForChain } from './bridgeUiConfig';
 import { FastBridgeNames, SpecialTokenSymbol } from './fastBridges';
 
 type AccountType = 'EOA' | 'Delegated EOA' | 'Smart Contract';
-/** Symbol of a chain's native currency, such as ETH, SOL or HYPE */
-type NativeAssetType = string;
+const NATIVE_ASSET_TYPES = ['ETH', 'SOL', 'HYPE'] as const;
+/** A chain's native currency. `custom` is the custom gas token of an Orbit chain, such as XAI */
+type NativeAssetType = (typeof NATIVE_ASSET_TYPES)[number] | 'custom';
 type AssetType = NativeAssetType | 'ERC-20';
+type LifiAssetType = NativeAssetType | 'ERC20';
 type TransferDirection = 'Deposit' | 'Withdrawal';
 type FastBridgeName = `${FastBridgeNames}`;
 type TokenPickerSide = 'source' | 'destination';
@@ -132,9 +134,9 @@ type AnalyticsEventMap = {
   };
   'Lifi Transfer': {
     tokenSymbol: string;
-    assetType: string;
+    assetType: LifiAssetType;
     destinationTokenSymbol: string;
-    destinationAssetType: string;
+    destinationAssetType: LifiAssetType;
     accountType: string;
     network: string;
     amount: number;
@@ -207,11 +209,9 @@ export function getAnalyticsAccountType(
 }
 
 export function getNativeAssetType(chainId: number): NativeAssetType {
-  // A LiFi-only chain, such as Elysium, can have a native currency other than its ecosystem's
-  const lifiOnlyChain = getLifiOnlyChains({ includeDisabled: true }).find(
-    (chain) => chain.id === chainId,
-  );
-  return lifiOnlyChain?.nativeCurrency.symbol ?? getEcosystemConfig(chainId).nativeAssetType;
+  // Only chains whose native currency is not ETH have native token data
+  const symbol = getBridgeUiConfigForChain(chainId).nativeTokenData?.symbol ?? 'ETH';
+  return NATIVE_ASSET_TYPES.find((assetType) => assetType === symbol) ?? 'custom';
 }
 
 export function getLifiAssetType({
@@ -220,7 +220,7 @@ export function getLifiAssetType({
 }: {
   tokenAddress: string | undefined;
   chainId: number;
-}): 'ERC20' | NativeAssetType {
+}): LifiAssetType {
   // ApeChain uses APE token (ERC20) for native token
   if (chainId === ChainId.ApeChain) {
     return 'ERC20';
