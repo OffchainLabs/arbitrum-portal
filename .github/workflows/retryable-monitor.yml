@@ -16,6 +16,7 @@ jobs:
     name: Retryable Monitor (${{ matrix.chain == 'orbit' && 'Orbit' || matrix.chain == 'core' && 'Core' || matrix.chain == 'enterprise' && 'Enterprise' || matrix.chain }})
     if: vars.RUN_RETRYABLE_MONITOR == 'true'
     strategy:
+      fail-fast: false
       matrix:
         chain: [core, orbit, enterprise]
     uses: ./.github/workflows/monitoring.yml

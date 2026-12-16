@@ -26,6 +26,7 @@ jobs:
   run-monitoring:
     name: Run
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout repositories
         uses: actions/checkout@v4
@@ -102,10 +103,10 @@ jobs:
         continue-on-error: true
 
       - name: Send Slack notification on failure
-        if: failure()
+        if: failure() || cancelled()
         uses: slackapi/slack-github-action@v1.27.0
         with:
           channel-id: ${{ secrets[steps.config.outputs.slack_channel] }}
-          slack-message: "Error: Monitoring run failed for ${{ inputs.monitor }}\n${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          slack-message: "Error: Monitoring run ${{ job.status }} for ${{ inputs.monitor }} (${{ inputs.chain }})\n${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         env:
           SLACK_BOT_TOKEN: ${{ secrets[steps.config.outputs.slack_token] }}
