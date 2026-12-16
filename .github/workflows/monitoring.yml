@@ -26,7 +26,6 @@ jobs:
   run-monitoring:
     name: Run
     runs-on: ubuntu-latest
-    timeout-minutes: 120
     steps:
       - name: Checkout repositories
         uses: actions/checkout@v4
@@ -81,6 +80,7 @@ jobs:
         run: cp ./packages/arb-token-bridge-ui/public/${{ steps.config.outputs.config_file }} ./arbitrum-monitoring/config.json
 
       - name: Run monitoring command
+        timeout-minutes: 120
         run: cd ./arbitrum-monitoring && pnpm ${{ inputs.monitor }}-monitor --enableAlerting --writeToNotion ${{ (inputs.chain == 'core' || inputs.chain == 'enterprise') && 'true' || 'false' }} ${{ inputs.monitor == 'retryable' && inputs.chain == 'enterprise' && '--autoRedeem' || '' }}
         env:
           RETRYABLE_MONITORING_SLACK_TOKEN: ${{ secrets[steps.config.outputs.slack_token] }}
