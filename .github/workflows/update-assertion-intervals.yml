@@ -60,7 +60,7 @@ jobs:
       - name: Run updateAssertionIntervals script
         run: pnpm --filter scripts update-assertion-intervals ../../packages/arb-token-bridge-ui/src/util/orbitChainsData.json
         env:
-          NEXT_PUBLIC_INFURA_KEY: ${{ secrets.NEXT_PUBLIC_INFURA_KEY }}
+          NEXT_PUBLIC_INFURA_KEY_ETHEREUM: ${{ secrets.NEXT_PUBLIC_INFURA_KEY }}
 
       - name: Format files
         run: pnpm oxfmt packages/arb-token-bridge-ui/src/util/orbitChainsData.json

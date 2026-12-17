@@ -139,7 +139,7 @@
           "logoUrl": "/images/sxTokenLogo.png"
         },
         "fastWithdrawalTime": 259200000,
-        "assertionIntervalSeconds": 259200
+        "assertionIntervalSeconds": 260100
       }
     },
     {
@@ -239,7 +239,7 @@
           "logoUrl": "/images/EduChainTokenLogo.png"
         },
         "fastWithdrawalTime": 86400000,
-        "assertionIntervalSeconds": 3600
+        "assertionIntervalSeconds": 129600
       }
     },
     {
@@ -379,7 +379,7 @@
           "logo": "/images/T-REX_Logo.png",
           "description": "Invisible blockchain bridging everyday digital interactions into real-world rewards."
         },
-        "assertionIntervalSeconds": 46800
+        "assertionIntervalSeconds": 59400
       }
     },
     {
@@ -563,7 +563,7 @@
           "symbol": "JASMY",
           "logoUrl": "/images/JasmyChain_NativeTokenLogo.jpg"
         },
-        "assertionIntervalSeconds": 24300
+        "assertionIntervalSeconds": 92700
       }
     },
     {
@@ -855,7 +855,7 @@
           "symbol": "GEN",
           "logoUrl": "/images/GenLayerChain_NativeTokenLogo.svg"
         },
-        "assertionIntervalSeconds": 36000
+        "assertionIntervalSeconds": 72000
       }
     }
   ],

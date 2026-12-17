@@ -70,14 +70,6 @@ const TARGET_ASSERTION_COUNT = SAMPLE_SIZE * 4;
 const MAX_LOOKBACK_MULTIPLIER = 13; // 91d
 const RPC_CONCURRENCY_LIMIT = 3;
 
-// Cadence confirmed by the RaaS, the on-chain median undershoots on low-activity chains
-export const PINNED_CHAIN_IDS = new Set([
-  4162, // SX
-  1628, // T-REX
-  704851, // Mars Chain Mainnet
-  42424242, // GenLayer Chain
-]);
-
 // Legacy rollup event (pre-BoLD)
 const LEGACY_ROLLUP_ABI = [
   'event NodeCreated(uint64 indexed nodeNum, bytes32 indexed parentNodeHash, bytes32 indexed nodeHash, bytes32 executionHash, tuple(tuple(tuple(bytes32[2] bytes32Vals, uint64[2] u64Vals) globalState, uint8 machineStatus) beforeState, tuple(tuple(bytes32[2] bytes32Vals, uint64[2] u64Vals) globalState, uint8 machineStatus) afterState, uint64 numBlocks) assertion, bytes32 afterInboxBatchAcc, bytes32 wasmModuleRoot, uint256 inboxMaxCount)',
@@ -180,8 +172,8 @@ function getMaxLookbackBlocks(parentChainId: number): number {
 
 function getQueryWindowBlocks(parentChainId: number): number {
   switch (parentChainId) {
-    case 1: // Ethereum Mainnet — free RPCs cap at 30K
-      return 25_000;
+    case 1: // Ethereum Mainnet, Infura caps eth_getLogs at 10K blocks
+      return 10_000;
     case 8453: // Base — free RPCs cap at 10K
       return 9_000;
     default: // Arbitrum chains — larger ranges supported
@@ -607,7 +599,7 @@ export function applyDelayEstimates(
     for (const chain of data[section]) {
       const estimate = delayEstimatesByChainId.get(chain.chainId);
 
-      if (!estimate || PINNED_CHAIN_IDS.has(chain.chainId)) {
+      if (!estimate) {
         continue;
       }
 
