@@ -139,7 +139,7 @@
           "logoUrl": "/images/sxTokenLogo.png"
         },
         "fastWithdrawalTime": 259200000,
-        "assertionIntervalSeconds": 900
+        "assertionIntervalSeconds": 259200
       }
     },
     {
@@ -379,7 +379,7 @@
           "logo": "/images/T-REX_Logo.png",
           "description": "Invisible blockchain bridging everyday digital interactions into real-world rewards."
         },
-        "assertionIntervalSeconds": 3600
+        "assertionIntervalSeconds": 46800
       }
     },
     {
@@ -709,7 +709,8 @@
           "name": "MarsCoin",
           "symbol": "MarsC",
           "logoUrl": "/images/MarsChainMainnet_NativeTokenLogo.png"
-        }
+        },
+        "assertionIntervalSeconds": 43200
       }
     },
     {
@@ -853,7 +854,8 @@
           "name": "GenLayer",
           "symbol": "GEN",
           "logoUrl": "/images/GenLayerChain_NativeTokenLogo.svg"
-        }
+        },
+        "assertionIntervalSeconds": 36000
       }
     }
   ],
