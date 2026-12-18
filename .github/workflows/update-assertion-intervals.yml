@@ -60,6 +60,7 @@ jobs:
       - name: Run updateAssertionIntervals script
         run: pnpm --filter scripts update-assertion-intervals ../../packages/arb-token-bridge-ui/src/util/orbitChainsData.json
         env:
+          # Ethereum only: Infura caps eth_getLogs at 10K blocks, too small for the Arbitrum One window, so that stays on the public RPC
           NEXT_PUBLIC_INFURA_KEY_ETHEREUM: ${{ secrets.NEXT_PUBLIC_INFURA_KEY }}
 
       - name: Format files
