@@ -121,6 +121,21 @@ export default defineConfig({
     'react/unsupported-syntax': 'warn',
     'react/use-memo': 'error',
 
+    // UI reads wallets through the hooks in wallet/hooks/useWallets.ts, not the context
+    'no-restricted-imports': [
+      'error',
+      {
+        patterns: [
+          {
+            regex: '(^|/)wallet/WalletContext$',
+            importNames: ['WalletContext'],
+            message:
+              'Read wallets with useWallets, useWalletForChain or useWalletForEcosystem from wallet/hooks/useWallets.',
+          },
+        ],
+      },
+    ],
+
     'zustand-rules/no-state-mutation': 'error',
     'zustand-rules/require-shallow-selector': 'error',
     'zustand-rules/use-store-selectors': 'error',
@@ -137,6 +152,18 @@ export default defineConfig({
         'packages/arb-token-bridge-ui/**/synpress*',
       ],
       rules: { 'no-console': 'off' },
+    },
+    {
+      // The only files that read WalletContext: the provider, the wallet hooks, and the test
+      // wrappers that render the provider
+      files: [
+        'packages/arb-token-bridge-ui/src/wallet/WalletProvider.tsx',
+        'packages/arb-token-bridge-ui/src/wallet/hooks/useWallets.ts',
+        'packages/arb-token-bridge-ui/src/test-utils/wallet-test-wrapper.tsx',
+        'packages/arb-token-bridge-ui/src/test-utils/integration-test-wrapper.tsx',
+        'packages/arb-token-bridge-ui/src/hooks/useBalanceOnDestinationChain.test.ts',
+      ],
+      rules: { 'no-restricted-imports': 'off' },
     },
   ],
 });
