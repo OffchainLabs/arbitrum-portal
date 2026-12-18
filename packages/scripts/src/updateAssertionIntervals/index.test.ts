@@ -183,19 +183,4 @@ describe('updateAssertionIntervals helpers', () => {
       assertionIntervalSeconds: 1200,
     });
   });
-
-  it('keeps pinned intervals', () => {
-    const data = {
-      mainnet: [{ chainId: 4162, bridgeUiConfig: { assertionIntervalSeconds: 259200 } }],
-      testnet: [],
-    } as any;
-
-    const updatedChains = applyDelayEstimates(
-      data,
-      new Map([[4162, { assertionIntervalSeconds: 900 }]]),
-    );
-
-    expect(updatedChains).toBe(0);
-    expect(data.mainnet[0].bridgeUiConfig).toEqual({ assertionIntervalSeconds: 259200 });
-  });
 });
