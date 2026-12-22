@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { fetchBridgeIndexer } from '../../api-utils/ServerIndexerFetch';
 import { getIndexerApiUrl } from '../../api-utils/ServerIndexerUtils';
 import { logger } from '../../util/logger';
 import { isChildChainIndexed, parseChainId } from '../../util/txHistory/sources';
@@ -24,10 +25,9 @@ export async function proxyToIndexer(request: NextRequest, path: string) {
   }
 
   try {
-    const upstream = await fetch(`${indexerUrl}${path}?${searchParams.toString()}`, {
+    const upstream = await fetchBridgeIndexer(indexerUrl, `${path}?${searchParams.toString()}`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
-      cache: 'no-store',
     });
     const body = await upstream.json();
     return NextResponse.json(body, { status: upstream.status });

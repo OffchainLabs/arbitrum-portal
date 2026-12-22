@@ -1,6 +1,7 @@
 import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
 
 import { ChainId } from '../types/ChainId';
+import { fetchBridgeIndexer } from './ServerIndexerFetch';
 import { getIndexerApiUrl } from './ServerIndexerUtils';
 
 // Labels, never URLs — our endpoints stay behind the API.
@@ -23,14 +24,13 @@ export function getQueryData<TData>(result: { data?: TData }): TData {
   return result.data;
 }
 
-function createApolloClient(uri: string) {
+function createApolloClient(base: string, path: string) {
   const httpLink = new HttpLink({
-    uri,
-    fetch: (url, options) => {
+    uri: base + path,
+    fetch: (_url, options) => {
       const timeoutSignal = AbortSignal.timeout(SUBGRAPH_REQUEST_TIMEOUT_MS);
-      return fetch(url, {
+      return fetchBridgeIndexer(base, path, {
         ...options,
-        cache: 'no-store',
         signal: options?.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal,
       });
     },
@@ -66,5 +66,5 @@ export function getCctpSubgraphClient(chainId: number): ApolloClient {
   }
 
   // /api/v1 only: the replica postdates the indexer's API versioning, no alias.
-  return createApolloClient(`${indexerApiBaseUrl}/api/v1/cctp/graphql/${chainId}`);
+  return createApolloClient(indexerApiBaseUrl, `/api/v1/cctp/graphql/${chainId}`);
 }

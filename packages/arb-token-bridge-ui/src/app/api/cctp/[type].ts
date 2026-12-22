@@ -1,6 +1,8 @@
 import { gql } from '@apollo/client';
 import { NextResponse } from 'next/server';
+import { isAddress } from 'viem';
 
+import { IndexerUpstreamError } from '../../../api-utils/ServerIndexerFetch';
 import {
   type SubgraphSource,
   getCctpSubgraphClient,
@@ -73,10 +75,10 @@ export async function GET(
 ): Promise<NextResponse<Response>> {
   try {
     const { searchParams } = new URL(request.url);
-    const walletAddress = searchParams.get('walletAddress') as EvmAddress;
+    const walletAddress = searchParams.get('walletAddress');
     const l1ChainIdString = searchParams.get('l1ChainId') || '1';
-    const pageNumber = searchParams.get('pageNumber') || '0';
-    const pageSize = searchParams.get('pageSize') || '10';
+    const pageNumber = Number(searchParams.get('pageNumber') || '0');
+    const pageSize = Number(searchParams.get('pageSize') || '10');
     const type = (await params).type;
     const l1ChainId = parseInt(l1ChainIdString, 10);
 
@@ -96,7 +98,15 @@ export async function GET(
     // validate the request parameters
     const errorMessage = [];
     if (!l1ChainId) errorMessage.push('<l1ChainId> is required');
-    if (!walletAddress) errorMessage.push('<walletAddress> is required');
+    if (!walletAddress || !isAddress(walletAddress, { strict: false })) {
+      errorMessage.push('<walletAddress> must be an EVM address');
+    }
+    if (!Number.isSafeInteger(pageNumber) || pageNumber < 0) {
+      errorMessage.push('<pageNumber> must be a non-negative integer');
+    }
+    if (!Number.isNaN(pageSize) && (!Number.isSafeInteger(pageSize) || pageSize < 0)) {
+      errorMessage.push('<pageSize> must be a non-negative integer');
+    }
 
     if (errorMessage.length) {
       return NextResponse.json(
@@ -131,31 +141,28 @@ export async function GET(
     const l1Subgraph = getCctpSubgraphClient(l1ChainId);
     const l2Subgraph = getCctpSubgraphClient(l2ChainId);
 
-    const messagesSentQuery = gql(`{
-      messageSents(
-        where: {
-          or: [
-            { sender: "${walletAddress}" },
-            { recipient: "${walletAddress}" }
-          ]
+    const messagesSentQuery = gql`
+      query BridgeMessages($wallet: String!, $first: Int!, $skip: Int!) {
+        messageSents(
+          where: { or: [{ sender: $wallet }, { recipient: $wallet }] }
+          orderDirection: "desc"
+          orderBy: "blockTimestamp"
+          first: $first
+          skip: $skip
+        ) {
+          attestationHash
+          blockNumber
+          blockTimestamp
+          id
+          message
+          sender
+          recipient
+          sourceDomain
+          transactionHash
+          amount
         }
-        orderDirection: "desc"
-        orderBy: "blockTimestamp"
-        first: ${Number(pageSize)}
-        skip: ${Number(pageNumber) * Number(pageSize)}
-      ) {
-        attestationHash
-        blockNumber
-        blockTimestamp
-        id
-        message
-        sender
-        recipient
-        sourceDomain
-        transactionHash
-        amount
       }
-    }`);
+    `;
 
     const sourceSubgraph = type === 'deposits' ? l1Subgraph : l2Subgraph;
     const { messageSents } = getQueryData(
@@ -163,9 +170,14 @@ export async function GET(
         messageSents: MessageSent[];
       }>({
         query: messagesSentQuery,
+        variables: {
+          wallet: walletAddress?.toLowerCase(),
+          first: Math.min(pageSize, 1000),
+          skip: Math.min(pageNumber * pageSize, 5000),
+        },
       }),
     );
-    const formattedIds = messageSents.map((messageSent) => `"${messageSent.id}"`);
+    const ids = messageSents.map((messageSent) => messageSent.id);
 
     /**
      * TheGraph API returns up to 100 results for messageReceiveds.
@@ -175,32 +187,34 @@ export async function GET(
     /** MessagesSent can be link to MessageReceived with the tuple (sourceDomain, nonce) */
     // const messagesReceivedMap = new Map<string, MessageReceived>()
     const messageReceivedsPromises = [];
-    for (let i = 0; i < formattedIds.length; i += chunkSize) {
-      const chunk = formattedIds.slice(i, i + chunkSize);
-      const messagesReceivedQuery = gql(`{
-        messageReceiveds(
-          where: {id_in: [${chunk.join(',')}]}
-          orderDirection: "desc"
-          orderBy: "blockTimestamp"
-          first: ${chunkSize}
-        ) {
-          id
-          caller
-          sourceDomain
-          blockTimestamp
-          blockNumber
-          messageBody
-          sender
-          transactionHash
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const chunk = ids.slice(i, i + chunkSize);
+      const messagesReceivedQuery = gql`
+        query BridgeReceives($ids: [String!]!, $first: Int!) {
+          messageReceiveds(
+            where: { id_in: $ids }
+            orderDirection: "desc"
+            orderBy: "blockTimestamp"
+            first: $first
+          ) {
+            id
+            caller
+            sourceDomain
+            blockTimestamp
+            blockNumber
+            messageBody
+            sender
+            transactionHash
+          }
         }
-      }
-    `);
+      `;
 
       const targetSubgraph = type === 'deposits' ? l2Subgraph : l1Subgraph;
       messageReceivedsPromises.push(
         targetSubgraph
           .query<{ messageReceiveds: MessageReceived[] }>({
             query: messagesReceivedQuery,
+            variables: { ids: chunk, first: chunkSize },
           })
           .then((response) => getQueryData(response).messageReceiveds),
       );
@@ -262,7 +276,7 @@ export async function GET(
         },
         error: (error as Error)?.message ?? 'Something went wrong',
       },
-      { status: 500 },
+      { status: error instanceof IndexerUpstreamError ? 502 : 500 },
     );
   }
 }
