@@ -63,6 +63,8 @@ describe.sequential('proxyToIndexer', () => {
   });
 
   it('sends no Authorization header when INDEXER_API_KEY is unset', async () => {
+    vi.stubEnv('INDEXER_API_KEY', undefined);
+
     await proxyToIndexer(requestForChain(INDEXED_CHAIN_ID), '/api/bridge-history/withdrawals');
 
     expect(fetchMock.mock.calls[0]?.[1].headers).toEqual({ 'Content-Type': 'application/json' });

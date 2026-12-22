@@ -86,9 +86,7 @@ describe.sequential('getCctpSubgraphClient', () => {
     ['unset', undefined, null],
   ])('sends the shared key as a bearer token: INDEXER_API_KEY %s', async (_name, key, expected) => {
     stubIndexerApiUrlByChain({ [ChainId.ArbitrumOne]: indexerOrigin });
-    if (key) {
-      vi.stubEnv('INDEXER_API_KEY', key);
-    }
+    vi.stubEnv('INDEXER_API_KEY', key);
     const fetchMock = vi.fn<typeof fetch>(async () => emptyResult());
     vi.stubGlobal('fetch', fetchMock);
 
