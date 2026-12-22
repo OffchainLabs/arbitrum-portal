@@ -1011,8 +1011,8 @@ const trackedTxHashSearches = new Set<string>();
 /**
  * Resolves a source chain tx hash directly from its receipt instead of
  * fetching the full address history, so it stays fast on chains where that
- * fetch requires long event-log scans (e.g. Edu Chain). Only the chains
- * selected in the chain filter are searched.
+ * fetch requires long event-log scans. Only the chains selected in the chain
+ * filter are searched.
  */
 function useTransactionHistoryByTxHash(chainFilter: TxHistoryChainFilter) {
   const [isTestnetMode] = useIsTestnetMode();

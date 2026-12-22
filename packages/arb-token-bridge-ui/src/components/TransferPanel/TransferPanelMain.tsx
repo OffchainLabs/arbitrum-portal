@@ -2,9 +2,7 @@ import { ArrowDownIcon, ArrowsUpDownIcon } from '@heroicons/react/24/outline';
 import { utils } from 'ethers';
 import React, { useMemo } from 'react';
 import { twMerge } from 'tailwind-merge';
-import { Chain, eduChain } from 'wagmi/chains';
-
-import { EduChainWarning } from '@/app-components/EduChainWarning';
+import { Chain } from 'wagmi/chains';
 
 import { useAccountType } from '../../hooks/useAccountType';
 import { DisabledFeatures, useArbQueryParams } from '../../hooks/useArbQueryParams';
@@ -202,8 +200,6 @@ export function TransferPanelMain() {
   const [networks] = useNetworks();
   const { parentChain, childChain } = useNetworksRelationship(networks);
   const { embedMode } = useMode();
-  const isEduChainTransfer =
-    networks.sourceChain.id === eduChain.id || networks.destinationChain.id === eduChain.id;
 
   const isCustomMainnetChain = useMemo(() => {
     const { isTestnet } = isNetwork(parentChain.id);
@@ -228,8 +224,6 @@ export function TransferPanelMain() {
       <SwitchNetworksButton />
 
       <DestinationNetworkBox />
-
-      {isEduChainTransfer && <EduChainWarning />}
 
       {isNovaDestination(networks.destinationChain.id) && <NovaMinimizedStateWarning />}
 
