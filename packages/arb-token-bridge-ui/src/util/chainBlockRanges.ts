@@ -14,7 +14,6 @@ export const BATCH_FETCH_BLOCKS: { [key: number]: number } = {
   869: 10_000, // World Mobile Chain
   613419: 10_000, // Galactica Mainnet
   3343: 10_000, // Edge Mainnet
-  13600000: 10_000, // Humanity Chain
   680: 10_000, // JASMY Chain
   20010: 10_000, // Mandala Chain
   704851: 10_000, // Mars Chain
