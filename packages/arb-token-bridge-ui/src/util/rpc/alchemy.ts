@@ -5,6 +5,9 @@ import { ProductionChainId } from './getRpcUrl';
 // Orbit chains whitelisted to use our authenticated Alchemy RPC instead of their throttled public one.
 const authenticatedAlchemyOrbitRpcUrls: { [chainId: number]: string } = {
   869: 'https://worldmobilechain-mainnet.g.alchemy.com/v2', // World Mobile Chain
+  613419: 'https://galactica-mainnet.g.alchemy.com/v2', // Galactica Mainnet
+  3343: 'https://edge-mainnet.g.alchemy.com/v2', // Edge Mainnet
+  13600000: 'https://humanity-main.g.alchemy.com/v2', // Humanity Chain
 };
 
 export function getAuthenticatedAlchemyRpcUrl(chainId: number, fallbackRpcUrl: string): string {
