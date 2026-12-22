@@ -12,6 +12,17 @@ export function getIndexerApiUrl(chainId: number): string | undefined {
   return typeof rawUrl === 'string' ? toFetchableBaseUrl(rawUrl) : undefined;
 }
 
+/**
+ * Headers every request to the indexer carries: the shared key from
+ * `INDEXER_API_KEY` as a bearer token. Empty when the key is unset, which an
+ * indexer without `INDEXER_API_KEYS` accepts.
+ */
+export function getIndexerAuthHeaders(): Record<string, string> {
+  const key = process.env.INDEXER_API_KEY?.trim();
+
+  return key ? { Authorization: `Bearer ${key}` } : {};
+}
+
 function readUrlByChainId(): Map<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(process.env.INDEXER_API_URL_BY_CHAIN || '{}');

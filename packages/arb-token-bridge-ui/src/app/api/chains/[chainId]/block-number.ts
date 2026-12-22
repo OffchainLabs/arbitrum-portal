@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { getIndexerApiUrl } from '../../../../api-utils/ServerIndexerUtils';
+import { getIndexerApiUrl, getIndexerAuthHeaders } from '../../../../api-utils/ServerIndexerUtils';
 import { type SubgraphSource } from '../../../../api-utils/ServerSubgraphUtils';
 import { ChainId } from '../../../../types/ChainId';
 import { logger } from '../../../../util/logger';
@@ -27,7 +27,7 @@ async function fetchIndexerBlockNumber(
 
   const response = await fetch(`${indexerUrl}/status`, {
     method: 'GET',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...getIndexerAuthHeaders() },
     cache: 'no-store',
   });
 

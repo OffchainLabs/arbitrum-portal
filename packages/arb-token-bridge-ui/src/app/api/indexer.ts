@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getIndexerApiUrl } from '../../api-utils/ServerIndexerUtils';
+import { getIndexerApiUrl, getIndexerAuthHeaders } from '../../api-utils/ServerIndexerUtils';
 import { logger } from '../../util/logger';
 import { isChildChainIndexed, parseChainId } from '../../util/txHistory/sources';
 
@@ -26,7 +26,7 @@ export async function proxyToIndexer(request: NextRequest, path: string) {
   try {
     const upstream = await fetch(`${indexerUrl}${path}?${searchParams.toString()}`, {
       method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getIndexerAuthHeaders() },
       cache: 'no-store',
     });
     const body = await upstream.json();

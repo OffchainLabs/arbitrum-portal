@@ -51,6 +51,23 @@ describe.sequential('proxyToIndexer', () => {
     );
   });
 
+  it('sends the shared key as a bearer token when INDEXER_API_KEY is set', async () => {
+    vi.stubEnv('INDEXER_API_KEY', 'portal-key');
+
+    await proxyToIndexer(requestForChain(INDEXED_CHAIN_ID), '/api/bridge-history/withdrawals');
+
+    expect(fetchMock.mock.calls[0]?.[1].headers).toEqual({
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer portal-key',
+    });
+  });
+
+  it('sends no Authorization header when INDEXER_API_KEY is unset', async () => {
+    await proxyToIndexer(requestForChain(INDEXED_CHAIN_ID), '/api/bridge-history/withdrawals');
+
+    expect(fetchMock.mock.calls[0]?.[1].headers).toEqual({ 'Content-Type': 'application/json' });
+  });
+
   // No host to ask: fail loudly rather than pick whichever host comes first.
   it('returns a 502 when the child chain has no entry in the map', async () => {
     const response = await proxyToIndexer(
