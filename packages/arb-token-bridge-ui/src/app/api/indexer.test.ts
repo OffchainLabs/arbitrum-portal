@@ -70,6 +70,19 @@ describe.sequential('proxyToIndexer', () => {
     expect(fetchMock.mock.calls[0]?.[1].headers).toEqual({ 'Content-Type': 'application/json' });
   });
 
+  // The key is the portal's, so the browser must not see this as its own auth error.
+  it('returns a 502 when the indexer rejects the shared key', async () => {
+    fetchMock.mockResolvedValue({ status: 401, json: async () => ({ error: 'Unauthorized' }) });
+
+    const response = await proxyToIndexer(
+      requestForChain(INDEXED_CHAIN_ID),
+      '/api/bridge-history/withdrawals',
+    );
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ data: [], message: 'Indexer unavailable' });
+  });
+
   // No host to ask: fail loudly rather than pick whichever host comes first.
   it('returns a 502 when the child chain has no entry in the map', async () => {
     const response = await proxyToIndexer(

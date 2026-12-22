@@ -29,6 +29,9 @@ export async function proxyToIndexer(request: NextRequest, path: string) {
       headers: { 'Content-Type': 'application/json', ...getIndexerAuthHeaders() },
       cache: 'no-store',
     });
+    if (upstream.status === 401) {
+      throw new Error('Indexer rejected INDEXER_API_KEY');
+    }
     const body = await upstream.json();
     return NextResponse.json(body, { status: upstream.status });
   } catch (error) {
