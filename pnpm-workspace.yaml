@@ -58,6 +58,10 @@ overrides:
   'ws@>=8.0.0 <8.23.0': 8.23.0
   'ws@>=7.0.0 <7.5.14': 7.5.14
   'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
+  # cheerio 1.2.0 (latest) still asks for parse5 7; 8.1.1 fixes GHSA-wp8c-jm64-5g84 and keeps its API.
+  'parse5@>=7.0.0 <8.1.1': 8.1.1
+  'parse5-htmlparser2-tree-adapter@<8.0.2': 8.0.2
+  'parse5-parser-stream@<8.1.1': 8.1.1
   'zod@>=4.0.0 <4.6.6': 4.6.7
   # satori pins fflate 0.7.3 exactly (GHSA-px8p). 0.7.5 is the patch release of the same minor.
   'satori>fflate': 0.7.5

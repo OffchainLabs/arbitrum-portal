@@ -18,6 +18,10 @@
     // http-cache-semantics max-stale handling can disclose cross-user cached responses (CVE-2026-93748)
     // No backport: only 4.3.0 is patched; cacheable-request@2 in the synpress chain pins ^3.8.1
     //
+    // https://github.com/advisories/GHSA-f27v-pv5m-c5g6
+    // http-cache-semantics improperly matches Vary wildcard values (CVE-2026-93750)
+    // No backport: only 4.3.0 is patched; cacheable-request@2 in the synpress chain pins ^3.8.1
+    //
     // https://github.com/advisories/GHSA-mp2f-45pm-3cg9
     // decompress archive extraction can create files and links outside the target directory (CVE-2026-53486)
     // No upstream fix: decompress is unmaintained, patched only in the @xhmikosr/decompress ESM fork
@@ -34,6 +38,14 @@
     // decompress path traversal via a chain of symlink entries resolving outside the output directory (CVE-2026-101894)
     // No upstream fix: decompress is unmaintained, patched only in the @xhmikosr/decompress ESM fork
     //
+    // https://github.com/advisories/GHSA-m5fg-qjq5-56fv
+    // decompress permits arbitrary symlink creation during archive extraction (CVE-2026-39246)
+    // No upstream fix: decompress is unmaintained, 4.2.1 is the latest published version
+    //
+    // https://github.com/advisories/GHSA-qcj4-cj8p-fhf4
+    // decompress path-prefix containment bypass allows arbitrary file write outside the extraction directory (CVE-2026-39245)
+    // No upstream fix: decompress is unmaintained, 4.2.1 is the latest published version
+    //
     // Reason to ignore: All from @synthetixio/synpress, an E2E test devDependency. Its `helpers`
     // module uses `download` (got, decompress) to fetch the MetaMask extension from GitHub releases,
     // and each fix requires a major bump deep in that chain. Not used in production builds or runtime code.
@@ -45,6 +57,9 @@
     "GHSA-h39j-r5qq-r9mm",
     "GHSA-jwp9-9v96-94mx",
     "GHSA-hrh2-vp3x-79xf",
+    "GHSA-f27v-pv5m-c5g6",
+    "GHSA-m5fg-qjq5-56fv",
+    "GHSA-qcj4-cj8p-fhf4",
     //
     // https://github.com/advisories/GHSA-vcc3-ghjq-m6fr
     // decode-uri-component denial of service via exponential decoding of malformed
