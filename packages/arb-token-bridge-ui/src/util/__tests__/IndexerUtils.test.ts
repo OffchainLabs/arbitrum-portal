@@ -25,7 +25,7 @@ describe.sequential('fetchLatestIndexedBlockNumber', () => {
   it('answers 0 without a request for a chain with no bridge history', async () => {
     isChildChainIndexedMock.mockReturnValue(false);
 
-    await expect(fetchLatestIndexedBlockNumber(41923)).resolves.toBe(0);
+    await expect(fetchLatestIndexedBlockNumber(660279)).resolves.toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
