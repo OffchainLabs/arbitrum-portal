@@ -14,7 +14,7 @@ import type { WalletEcosystem, WalletHandle } from '../wallet/types';
  * @param {WalletEcosystem} ecosystem - The ecosystem of the address.
  * @returns {Promise<boolean>} true if blocked or the request fails
  */
-async function isBlocked(address: Address, ecosystem: WalletEcosystem): Promise<boolean> {
+export async function isBlocked(address: Address, ecosystem: WalletEcosystem): Promise<boolean> {
   try {
     if (!isProductionEnvironment || isE2eTestingEnvironment) {
       return false;

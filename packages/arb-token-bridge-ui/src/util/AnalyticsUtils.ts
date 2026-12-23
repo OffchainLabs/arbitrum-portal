@@ -106,6 +106,7 @@ type AnalyticsEventMap = {
     transactionType: SimplifiedRouteType;
   };
   'Address Block': { address: string };
+  'Destination Address Block': { address: string };
   'Move More Funds Click': undefined;
   'Explore: Randomize Click': undefined;
   'Add to Google Calendar Click': undefined;
