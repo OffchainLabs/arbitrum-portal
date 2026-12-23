@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getIndexerApiUrl } from '../../api-utils/ServerIndexerUtils';
+import { getIndexerApiUrl, getIndexerAuthHeaders } from '../../api-utils/ServerIndexerUtils';
 import { logger } from '../../util/logger';
 import { isChildChainIndexed, parseChainId } from '../../util/txHistory/sources';
 
@@ -26,9 +26,12 @@ export async function proxyToIndexer(request: NextRequest, path: string) {
   try {
     const upstream = await fetch(`${indexerUrl}${path}?${searchParams.toString()}`, {
       method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getIndexerAuthHeaders() },
       cache: 'no-store',
     });
+    if (upstream.status === 401) {
+      throw new Error('Indexer rejected INDEXER_API_KEY');
+    }
     const body = await upstream.json();
     return NextResponse.json(body, { status: upstream.status });
   } catch (error) {

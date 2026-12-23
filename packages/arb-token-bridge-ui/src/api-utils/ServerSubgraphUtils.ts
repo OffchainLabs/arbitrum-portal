@@ -1,7 +1,7 @@
 import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
 
 import { ChainId } from '../types/ChainId';
-import { getIndexerApiUrl } from './ServerIndexerUtils';
+import { getIndexerApiUrl, getIndexerAuthHeaders } from './ServerIndexerUtils';
 
 // Labels, never URLs — our endpoints stay behind the API.
 export type SubgraphSource = 'arbitrum-indexer';
@@ -26,6 +26,7 @@ export function getQueryData<TData>(result: { data?: TData }): TData {
 function createApolloClient(uri: string) {
   const httpLink = new HttpLink({
     uri,
+    headers: getIndexerAuthHeaders(),
     fetch: (url, options) => {
       const timeoutSignal = AbortSignal.timeout(SUBGRAPH_REQUEST_TIMEOUT_MS);
       return fetch(url, {

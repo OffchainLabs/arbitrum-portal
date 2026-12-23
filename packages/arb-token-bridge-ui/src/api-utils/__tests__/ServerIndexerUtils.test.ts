@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ChainId } from '../../types/ChainId';
-import { getIndexerApiUrl } from '../ServerIndexerUtils';
+import { getIndexerApiUrl, getIndexerAuthHeaders } from '../ServerIndexerUtils';
 
 const indexerOrigin = 'https://indexer.example';
 const otherIndexerOrigin = 'https://indexer-2.example';
@@ -12,6 +12,33 @@ function stubIndexerApiUrlByChain(urlByChainId: Record<number, unknown> | string
     typeof urlByChainId === 'string' ? urlByChainId : JSON.stringify(urlByChainId),
   );
 }
+
+describe('getIndexerAuthHeaders', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('carries the key as a bearer token', () => {
+    vi.stubEnv('INDEXER_API_KEY', ' portal-key\n');
+    expect(getIndexerAuthHeaders()).toEqual({ Authorization: 'Bearer portal-key' });
+  });
+
+  it.each(['', '   '])('is empty when the key is %j', (key) => {
+    vi.stubEnv('INDEXER_API_KEY', key);
+    expect(getIndexerAuthHeaders()).toEqual({});
+  });
+
+  // The exact message matters: the CCTP route returns it to the public.
+  it.each(['key-one\nkey-two', 'key-one\r\nkey-two', 'key-\u0007one', 'key-\u2713'])(
+    'throws without quoting the key when a header cannot carry it: %j',
+    (key) => {
+      vi.stubEnv('INDEXER_API_KEY', key);
+      expect(() => getIndexerAuthHeaders()).toThrow(
+        /^INDEXER_API_KEY must be a single line of printable ASCII$/,
+      );
+    },
+  );
+});
 
 describe('getIndexerApiUrl', () => {
   afterEach(() => {

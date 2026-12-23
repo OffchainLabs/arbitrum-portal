@@ -54,6 +54,23 @@ describe.sequential('GET /api/chains/[chainId]/block-number', () => {
     expect(fetchMock).toHaveBeenCalledWith('https://indexer.test/status', expect.anything());
   });
 
+  it('sends the shared key as a bearer token when INDEXER_API_KEY is set', async () => {
+    vi.stubEnv('INDEXER_API_KEY', 'portal-key');
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        arbNova: { id: String(ChainId.ArbitrumNova), block: { number: 12345 } },
+      }),
+    });
+
+    await getBlockNumber(ChainId.ArbitrumNova);
+
+    expect(fetchMock.mock.calls[0]?.[1].headers).toEqual({
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer portal-key',
+    });
+  });
+
   it('preserves the parent-chain block-number path through the indexer', async () => {
     isChildChainIndexedMock.mockReturnValue(false);
     fetchMock.mockResolvedValue({

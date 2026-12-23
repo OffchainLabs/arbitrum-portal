@@ -81,6 +81,24 @@ describe.sequential('getCctpSubgraphClient', () => {
     expect(fetchStub.urls).toEqual([`${indexerOrigin}/api/v1/cctp/graphql/${ChainId.ArbitrumOne}`]);
   });
 
+  it.each([
+    ['set', 'portal-key', 'Bearer portal-key'],
+    ['unset', undefined, null],
+  ])('sends the shared key as a bearer token: INDEXER_API_KEY %s', async (_name, key, expected) => {
+    stubIndexerApiUrlByChain({ [ChainId.ArbitrumOne]: indexerOrigin });
+    vi.stubEnv('INDEXER_API_KEY', key);
+    const fetchMock = vi.fn<typeof fetch>(async () => emptyResult());
+    vi.stubGlobal('fetch', fetchMock);
+
+    const getCctpSubgraphClient = await loadGetCctpSubgraphClient();
+    await getCctpSubgraphClient(ChainId.ArbitrumOne).query<{
+      messageSents: { id: string }[];
+    }>({ query });
+
+    const sent = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+    expect(sent.get('authorization')).toBe(expected);
+  });
+
   // Nowhere left to fall back to, so a failure must surface, not return other data.
   it('propagates an indexer failure instead of falling back', async () => {
     stubIndexerApiUrlByChain({ [ChainId.Ethereum]: indexerOrigin });
