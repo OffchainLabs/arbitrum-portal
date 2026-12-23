@@ -14,7 +14,7 @@ pnpm install
 pnpm run install:chromium   # the Chrome for Testing version pinned in package.json
 
 # Built into the app: RPC URLs on an origin the benchmark answers with generated data, so a build
-# for the benchmark can't be deployed.
+# for the benchmark can't be deployed. The workflow sets the same variables.
 export NEXT_PUBLIC_INFURA_KEY=profile NEXT_PUBLIC_RPC_PROVIDER=infura VAULTS_FYI_API_KEY=unused
 export NEXT_PUBLIC_RPC_URL_ETHEREUM=https://rpc.profile.test/1
 export NEXT_PUBLIC_RPC_URL_SEPOLIA=https://rpc.profile.test/11155111
@@ -28,6 +28,7 @@ export NEXT_PUBLIC_RPC_URL_BASE_SEPOLIA=https://rpc.profile.test/84532
 pnpm --filter app run build
 (cd packages/app && PORT=3000 pnpm start &)
 pnpm --filter arb-token-bridge-ui bench:browser
+node .github/browser-bench/report.js packages/arb-token-bridge-ui/browser-bench-results
 
 # Profiling build, after stopping the server: React's profiling build and the <Profiler> wrappers
 BENCH_PROFILER=true pnpm --filter app run build --profile
@@ -36,7 +37,12 @@ BENCH_BUILD=profiling pnpm --filter arb-token-bridge-ui bench:browser
 ```
 
 To compare two revisions, build each in its own checkout, start them on two ports and set
-`BENCH_TARGETS=pr=http://localhost:3000,master=http://localhost:3001`.
+`BENCH_TARGETS=pr=http://localhost:3000,master=http://localhost:3001`. The report compares the
+targets named `pr` and `master`. CI does this in `.github/workflows/browser-bench.yml`, with
+`.github/browser-bench/serve.sh`, on PRs to master that change `packages/`, the benchmark's CI
+files or the dependencies. Three runners share the work: production rounds 1 to 5 and 6 to 10,
+and the profiling build. Each one builds master and the PR and measures them alternately, so
+they're always compared on the same machine.
 
 Settings, all optional:
 
@@ -54,6 +60,8 @@ Settings, all optional:
 | `BENCH_REQUIRE_PROFILER` | `pr`                       | Targets whose profiling build must collect `<Profiler>` samples         |
 | `BENCH_DEBUG`            | `false`                    | Logs every request the benchmark answers                                |
 | `CHROME_PATH`            | pinned Chrome for Testing  | Another Chrome executable                                               |
+| `BENCH_WARN_ABSOLUTE_MS` | `20`                       | Warning threshold of the report, in ms                                  |
+| `BENCH_WARN_RELATIVE`    | `0.1`                      | Warning threshold of the report, relative to master                     |
 
 ## Scenarios
 
@@ -80,7 +88,7 @@ lists.
 
 - Requests outside the app's pages and assets get generated responses, including the app's own
   `/api` routes and JSON-RPC calls. Other requests, like token logos, fail like network errors.
-  The result files list them.
+  The results uploaded with the run list them, and the report leaves them out.
 - Timers of 2 seconds or more never fire, so polling can't land in a measurement. The scenarios
   don't depend on any.
 - CSS transitions and animations last 0 seconds, and `prefers-reduced-motion` is set.
@@ -123,21 +131,64 @@ slows React down and React's render time leaves out layout, paint and other scri
 results are reported apart from the production timings.
 
 The wrappers come from `src/components/common/benchProfiler.tsx`. `next.config.js` always defines
-`BENCH_PROFILER`, so the normal build compiles them away. The benchmark fails if a production
-build collects a profiler sample or the PR's profiling build collects none.
+`BENCH_PROFILER`, so the normal build compiles them away. CI checks that no production build
+contains `__BENCH_PROFILER__`, and the benchmark fails if a production build collects a profiler
+sample or the PR's profiling build collects none.
 
-## Results
+## Comparison and warnings
 
-In each round, every scenario runs once on each target, in random order. Every sample is in
-`production.json` and `profiling.json`.
+In each round, every scenario runs once on each target, in random order. A metric changes when the
+median of the differences between the PR and master within each round is over both
+`BENCH_WARN_ABSOLUTE_MS` and `BENCH_WARN_RELATIVE` of master's median, in either direction. The
+React render time of each `<Profiler>` subtree is compared the same way, between the profiling
+builds.
 
-The run fails when a scenario breaks, a measurement is missing, a build is invalid or the
+The PR comment follows the Lighthouse and render profile comments: counts of regressions,
+improvements and unchanged values, then collapsed sections with only the values that changed, and
+the subtrees master can't measure yet. A metric without a round measured on both sides, after a
+collection failed, is listed as not compared. Regressions are GitHub warnings and never fail the
+job.
+Every sample is in the uploaded `production.json` and `profiling.json`.
+
+The job fails when a scenario breaks, a measurement is missing, a build is invalid or the
 collection fails.
 
 Every result file records the build, the revision of each target, the Chrome and Playwright
 versions, the viewport, the cache policy, the machine and the date.
 
+## Measured variation and detection
+
+On a MacBook, with Chrome 128 and 10 rounds, the same production build on two ports as `pr` and
+`master` gave these medians in the first run. The last column is the median of the differences
+between `pr` and `master` in each round, for the completion, over three separate runs. None of the
+three runs flagged a change.
+
+| Scenario          | Completion | Event Timing latency | Long tasks | Completion Δ, 3 runs |
+| :---------------- | ---------: | -------------------: | ---------: | :------------------- |
+| Open token list   |     128 ms |               140 ms |     101 ms | −7.9 to +1.2 ms      |
+| Search token list |      12 ms |                28 ms |       0 ms | −0.6 to +1.0 ms      |
+| Switch networks   |     536 ms |                40 ms |     401 ms | −9.4 to −4.8 ms      |
+
+Single samples varied more, up to 168 ms on Switch networks. A 3 ms change on Search token list is
+already 25%, which is why a change needs both thresholds. CI runners will vary more, so the
+thresholds should be set from a few runs there.
+
+To check the benchmark catches regressions, I added a 100 ms busy wait to the Switch Networks
+click handler and a 20 ms busy wait to every render of the token list panel, then compared with
+the unchanged builds over 5 rounds:
+
+- Switch networks: completion +100 ms, Event Timing latency +104 ms, long tasks +109 ms, all
+  regressions. `TransferPanelMain` render time moved by 2 ms, since the delay is in the handler.
+- Open token list: completion +41 ms, Event Timing latency +40 ms, long tasks +43 ms, all
+  regressions. `TokenSearch` render time went from 63 to 102 ms in the profiling build.
+- Search token list: completion +15 ms, under the 20 ms threshold. `TokenSearch` render time went
+  from 7 to 23 ms.
+
 ## Limitations
 
+- Master has no `<Profiler>` wrappers until this is merged, so the profiling section only shows
+  the PR until then.
+- The thresholds are starting points. They should be set from the normal variation on CI before
+  a timing can fail the job.
 - Completion ends when the main thread rendered the frame, not when the display showed it.
-- Three scripted interactions on one machine don't represent users' devices.
+- Three scripted interactions on a CI runner don't represent users' devices.
